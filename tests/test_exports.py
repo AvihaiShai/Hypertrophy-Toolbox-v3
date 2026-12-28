@@ -18,6 +18,7 @@ from concurrent.futures import Future
 from datetime import datetime, timedelta, timezone
 from functools import partial
 from io import BytesIO
+from pathlib import Path
 from threading import Event, Thread, current_thread
 from unittest.mock import Mock
 from openpyxl import load_workbook
@@ -34,7 +35,12 @@ from utils.export_utils import (
     create_excel_workbook,
     _remove_temp_file_with_retry,
 )
-from utils.export_service import build_export_query
+from utils.export_service import (
+    WORKOUT_PLAN_COLUMNS,
+    build_export_query,
+    reorder_and_rename_columns,
+    transform_muscle_value,
+)
 from utils.fatigue import reporting_day
 from utils.logger import get_logger
 
@@ -460,7 +466,7 @@ class TestIsolatedMuscleSheet:
             if mapped:
                 headers, values = list(workbook["Isolated Muscles"].values)
                 row = dict(zip(headers, values))
-                assert row["isolated_muscle"] == "upper-pectoralis"
+                assert row["isolated_muscle"] == "Upper Pectoralis"
                 assert row["total_sets"] == 2
         finally:
             workbook.close()
@@ -1061,6 +1067,8 @@ class TestExportsEndpoints:
 def _reporting_workbook(client, export_type):
     if export_type == "standard":
         response = client.get("/export_to_excel")
+    elif export_type in ("simple", "advanced"):
+        response = client.get(f"/export_to_excel?view_mode={export_type}")
     else:
         response = client.post("/export_large_dataset", json={"type": export_type})
     assert response.status_code == 200
@@ -1170,6 +1178,221 @@ def test_session_summary_and_excel_use_the_same_host_zone(client, log_export_tim
                 assert workbook["Session Summary"]["A2"].value == "2026-11-30"
     finally:
         tzset()
+
+
+@pytest.mark.parametrize(("stored", "simple", "scientific"), [
+    ("chest", "Chest", "Upper / Lower Pectoralis"),
+    ("Chest", "Chest", "Upper / Lower Pectoralis"),
+    (" Chest ", "Chest", "Upper / Lower Pectoralis"),
+    ("quads", "Quads", "Rectus Femoris / Outer Quadricep"),
+    ("glutes", "Glutes", "Gluteus Maximus"),
+    ("Glutes", "Glutes", "Gluteus Maximus"),
+    ("Erectors", "Lower Back", "Erector Spinae"),
+    ("back", "back", "Back"),
+    (" Unassigned ", " Unassigned ", "Unassigned"),
+    ("Serratus", "Serratus", "Serratus"),
+    (" Mystery Role ", " Mystery Role ", " Mystery Role "),
+    (" \t ", " \t ", " \t "),
+    ("", "", ""),
+    (None, None, None),
+])
+def test_role_text_follows_the_view_and_keeps_unknown_text(stored, simple, scientific):
+    assert (transform_muscle_value(stored, "simple"), transform_muscle_value(stored, "advanced")) == (
+        simple, scientific,
+    )
+
+
+def test_role_text_matches_every_approved_view():
+    rows = json.loads((Path(__file__).parent / "fixtures/exercise_role_views.json").read_text(encoding="utf-8"))
+    actual = [
+        [role, transform_muscle_value(role, "simple"), transform_muscle_value(role, "advanced")]
+        for role, *_ in rows
+    ]
+    assert actual == [[role, simple, scientific] for role, _, simple, scientific in rows]
+
+
+def test_role_cells_follow_the_plan_page():
+    """The Plan page test in e2e/workout-plan.spec.ts reads the same cases."""
+    cases = json.loads(
+        (Path(__file__).parents[1] / "e2e/fixtures/exercise-role-cells.json").read_text(encoding="utf-8")
+    )
+    for view_mode, expected in (("simple", 2), ("advanced", 3)):
+        rows = [
+            {"primary_muscle_group": case[0], "advanced_isolated_muscles": case[1] or None} for case in cases
+        ]
+        header = WORKOUT_PLAN_COLUMNS[view_mode]["primary_muscle_group"]
+        cells = [row[header] for row in reorder_and_rename_columns(rows, WORKOUT_PLAN_COLUMNS, view_mode)]
+        assert cells == [case[expected] for case in cases], view_mode
+    # A detail cell that is not text names nothing, like an empty one.
+    assert transform_muscle_value("Chest", "advanced", b"upper-pectoralis") == "Upper / Lower Pectoralis"
+
+
+@pytest.mark.parametrize("view_mode", ["simple", "advanced"])
+@pytest.mark.parametrize(("stored", "expected"), [
+    ("Upper Pectoralis; lats, middle-traps; Mystery Muscle",
+     "Upper Pectoralis; Latissimus Dorsi, Middle Trapezius; Mystery Muscle"),
+    ("Traps (mid-back)", "Middle Trapezius"),
+    ("Rear Delts", "Posterior Deltoid"),
+    ("Tfl", "TFL"),
+    ("  tfl ;;mystery-token,  lowerback  ;", "  TFL ;;mystery-token,  Lower Back  ;"),
+    (" \t ", " \t "),
+    ("", ""),
+    (None, None),
+])
+def test_detail_list_uses_readable_names_and_keeps_its_layout(stored, expected, view_mode):
+    header = WORKOUT_PLAN_COLUMNS[view_mode]["advanced_isolated_muscles"]
+    row = {"advanced_isolated_muscles": stored}
+    assert reorder_and_rename_columns([row], WORKOUT_PLAN_COLUMNS, view_mode) == [{header: expected}]
+
+
+@pytest.fixture
+def mixed_spelling_export(clean_db, exercise_factory, workout_plan_factory, workout_log_factory):
+    for name, roles, details in (
+        ("Mixed press", ("chest", " Gluteus Maximus ", "Erectors"),
+         "Upper Pectoralis; lats, middle-traps; Mystery Muscle"),
+        ("Mystery press", ("Mystery Role", None, "back"), None),
+        ("Detail curl", ("Biceps", "glutes", "Triceps"), "Short Head Biceps, long-head-bicep; Gluteus Medius; Chest"),
+    ):
+        exercise_factory(name, primary_muscle_group=roles[0], secondary_muscle_group=roles[1],
+                         tertiary_muscle_group=roles[2])
+        clean_db.execute_query(
+            "UPDATE exercises SET advanced_isolated_muscles = ? WHERE exercise_name = ?", (details, name),
+        )
+        workout_log_factory(workout_plan_factory(name, sets=2), exercise=name)
+    for token in ("upper-pectoralis", "lowerback", "mystery-token"):
+        clean_db.execute_query(
+            "INSERT INTO exercise_isolated_muscles (exercise_name, muscle) VALUES (?, ?)", ("Mixed press", token),
+        )
+
+
+@pytest.mark.parametrize(("view_mode", "mixed_roles", "detail_roles", "ungrouped"), [
+    ("simple", ("Chest", "Glutes", "Lower Back"), ("Biceps", "Glutes", "Triceps"), "back"),
+    # Scientific names a role by its own details when the exercise lists any.
+    ("advanced", ("Upper Pectoralis", "Gluteus Maximus", "Erector Spinae"),
+     ("Short Head Bicep, Long Head Bicep", "Gluteus Maximus", "Lateral / Long / Medial Head Triceps"), "Back"),
+])
+def test_workbook_muscle_cells_follow_the_view(
+    client, mixed_spelling_export, view_mode, mixed_roles, detail_roles, ungrouped
+):
+    workbook = _reporting_workbook(client, view_mode)
+    sheets = {name: list(workbook[name].values) for name in ("Workout Plan", "Session Summary", "Isolated Muscles")}
+    assert list(sheets["Workout Plan"][0]) == TestExecutionFieldExport.EXISTING_HEADERS[view_mode] + [
+        "Time Cap (sec)", "EMOM Interval (sec)", "EMOM Rounds",
+    ]
+    assert sheets["Session Summary"][0] == (
+        "session_date", "routine", "exercise", "primary_muscle_group", "secondary_muscle_group",
+        "tertiary_muscle_group", "advanced_isolated_muscles", "planned_sets", "planned_min_reps",
+        "planned_max_reps", "planned_weight (kg)", "planned_rir", "planned_rpe", "scored_weight (kg)",
+        "scored_max_reps", "scored_rir", "scored_rpe",
+    )
+    assert sheets["Isolated Muscles"][0] == (
+        "isolated_muscle", "exercise_count", "total_sets", "total_reps", "total_volume (kg·reps)",
+    )
+
+    cells = {
+        "Mixed press": (*mixed_roles, "Upper Pectoralis; Latissimus Dorsi, Middle Trapezius; Mystery Muscle"),
+        "Mystery press": ("Mystery Role", None, ungrouped, None),
+        "Detail curl": (*detail_roles, "Short Head Bicep, Long Head Bicep; Gluteus Medius; Chest"),
+    }
+    assert {
+        "plan": {row[1]: row[2:6] for row in sheets["Workout Plan"][1:]},
+        "session": {row[2]: row[3:7] for row in sheets["Session Summary"][1:]},
+        "stats": sheets["Isolated Muscles"][1:],
+    } == {
+        "plan": cells,
+        "session": cells,
+        "stats": [(name, 1, 2, 14, 700) for name in ("Lower Back", "mystery-token", "Upper Pectoralis")],
+    }
+
+
+@pytest.mark.parametrize("export_type", ["all", "session_summary"])
+def test_streamed_session_roles_use_preferred_names(client, mixed_spelling_export, export_type):
+    headers, *rows = _reporting_workbook(client, export_type)["Session Summary"].values
+    assert headers == (
+        "session_date", "routine", "exercise", "primary_muscle_group", "secondary_muscle_group",
+        "planned_sets", "planned_min_reps", "planned_max_reps", "planned_weight (kg)",
+        "scored_weight (kg)", "scored_max_reps",
+    )
+    assert {row[2]: row[3:5] for row in rows} == {
+        "Mixed press": ("Chest", "Gluteus Maximus"), "Mystery press": ("Mystery Role", None),
+        "Detail curl": ("Biceps", "Gluteus Maximus"),
+    }
+
+
+@pytest.mark.parametrize("export_type", ["simple", "advanced", "all"])
+def test_exports_have_no_equipment_column_or_internal_keys(client, mixed_spelling_export, export_type):
+    for sheet in _reporting_workbook(client, export_type):
+        headers, *rows = sheet.values
+        assert rows and not any("equipment" in str(header).casefold() for header in headers)
+        assert not [cell for row in rows for cell in row if re.search("muscle/|isolated/", str(cell))]
+
+
+@pytest.mark.parametrize("column", ["advanced_isolated_muscles", "primary_muscle_group", "utility"])
+@pytest.mark.parametrize("view_mode", ["simple", "advanced"])
+def test_workbook_export_refuses_a_non_text_catalog_cell(
+    client, clean_db, exercise_factory, workout_plan_factory, column, view_mode
+):
+    """A known limit, not a feature. Naming passes bytes through; the workbook writer cannot write them."""
+    exercise_factory("Blob press", primary_muscle_group="Chest")
+    clean_db.execute_query(
+        f"UPDATE exercises SET {column} = ? WHERE exercise_name = ?", (b"upper-pectoralis", "Blob press"),
+    )
+    workout_plan_factory("Blob press", sets=2)
+    response = client.get(f"/export_to_excel?view_mode={view_mode}")
+    assert response.status_code == 500
+    assert response.get_json()["error"]["code"] == "EXPORT_FAILED"
+    # The Plan page cannot read such a row either, so the app has no supported way to reach this state.
+    assert client.get("/get_workout_plan").status_code == 500
+
+
+def test_utility_cells_use_one_name_and_keep_unknown_values(client):
+    """The Plan page test in e2e/workout-plan.spec.ts and the Vitest view-mode test read the same cases."""
+    cases = json.loads(
+        (Path(__file__).parents[1] / "e2e/fixtures/exercise-utility-cells.json").read_text(encoding="utf-8")
+    )
+    stored = [*(case[0] for case in cases), " \t ", "", None]
+    for view_mode in ("simple", "advanced"):
+        rows = reorder_and_rename_columns([{"utility": value} for value in stored], WORKOUT_PLAN_COLUMNS, view_mode)
+        assert [row["Utility"] for row in rows] == [*(case[1] for case in cases), " \t ", "", None], view_mode
+    page = client.get("/workout_plan").get_data(as_text=True)
+    [block] = re.findall(r'<script type="application/json" id="exercise-labels">(.*?)</script>', page, re.S)
+    assert json.loads(block)["utilityAliases"] == {"basic": "Basic", "auxiliary": "Auxiliary"}
+
+
+@pytest.mark.parametrize("view_mode", ["simple", "advanced"])
+def test_workbook_utility_cells_use_one_name(client, clean_db, mixed_spelling_export, view_mode):
+    for name, utility in (("Mixed press", "basic"), ("Mystery press", "strength"), ("Detail curl", " AUXILIARY ")):
+        clean_db.execute_query("UPDATE exercises SET utility = ? WHERE exercise_name = ?", (utility, name))
+    headers, *rows = _reporting_workbook(client, view_mode)["Workout Plan"].values
+    column = headers.index("Utility")
+    assert {row[1]: row[column] for row in rows} == {
+        "Mixed press": "Basic", "Mystery press": "strength", "Detail curl": "Auxiliary",
+    }
+
+
+def test_exports_leave_the_catalog_tables_untouched(client, clean_db, mixed_spelling_export):
+    def catalog():
+        return [
+            clean_db.fetch_all(f"SELECT * FROM {table} ORDER BY rowid")
+            for table in ("exercises", "exercise_isolated_muscles")
+        ]
+
+    before = catalog()
+    assert "chest" in {row["primary_muscle_group"] for row in before[0]}
+    for export_type in ("simple", "advanced", "all"):
+        _reporting_workbook(client, export_type)
+    assert catalog() == before
+
+
+def test_weekly_sheet_does_not_depend_on_the_view(client, mixed_spelling_export):
+    simple, advanced = (
+        list(_reporting_workbook(client, view)["Weekly Summary"].values) for view in ("simple", "advanced")
+    )
+    assert simple == advanced
+    # Totals keep the calculation's own names, such as Lower Back for Erectors.
+    assert {str(row[0]) for row in simple[1:]} == {
+        "Chest", "Gluteus Maximus", "Lower Back", "Mystery Role", "Back", "Biceps", "Triceps",
+    }
 
 
 class TestExportMemorySafety:

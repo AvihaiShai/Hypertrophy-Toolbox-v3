@@ -201,6 +201,24 @@ def test_seed_tertiary_lower_back_picker_has_exact_catalog_members(client, catal
     assert _picker_names(client, {"Tertiary Muscle Group": "lower-back"}) == expected
 
 
+def test_attribute_filters_and_replacement_leave_the_seed_untouched(client, catalog_db_path, monkeypatch):
+    import utils.config
+    from utils.database import DatabaseHandler
+    from utils.exercise_replacement import _build_replacement_candidates
+    from utils.filter_values import fetch_filter_values
+
+    monkeypatch.setattr(utils.config, "DB_FILE", catalog_db_path)
+    before = Path(catalog_db_path).read_bytes()
+    for field in ("force", "mechanic", "utility", "difficulty"):
+        options = fetch_filter_values(field)
+        assert len(options) >= 3
+        for option in options:
+            assert _picker_names(client, {field: option})
+    with DatabaseHandler() as db:
+        assert _build_replacement_candidates(db, "Routine", "Gluteus Maximus", "Dumbbells", "")
+    assert Path(catalog_db_path).read_bytes() == before
+
+
 def test_glutes_search_membership_does_not_merge_adductor_volume(
     client, mixed_catalog, workout_plan_factory
 ):
@@ -236,6 +254,27 @@ def test_known_labels_and_exact_unknowns_are_separate():
             assert vocabulary.display(raw) == raw
 
 
+def test_attribute_vocabularies_approve_only_case_variants_and_novice():
+    names = {
+        "force": ["Push", "Pull", "Push/Pull", "Hold", "Dynamic to Static"],
+        "mechanic": ["Compound", "Isolation"],
+        "utility": ["Basic", "Auxiliary"],
+        "difficulty": ["Beginner", "Intermediate", "Advanced"],
+    }
+    for field, preferred in names.items():
+        vocabulary = FILTER_VOCABULARIES[field]
+        assert vocabulary.names == sorted(preferred)
+        for name in preferred:
+            for spelling in (name, name.lower(), f" {name.upper()} "):
+                assert vocabulary.display(spelling) == name
+        for unknown in ("isolated", "basic or auxiliary", "auxiliary or basic", "pull & push",
+                        "Strength", "Mobility/Recovery", "Conditioning"):
+            assert vocabulary.find(unknown) is None
+    assert FILTER_VOCABULARIES["mechanic"].find("Hold") is None
+    for spelling in ("novice", " NOVICE "):
+        assert FILTER_VOCABULARIES["difficulty"].display(spelling) == "Beginner"
+
+
 def test_unknown_picker_options_survive_render_and_colliding_group_tokens(
     client, exercise_factory, clean_db
 ):
@@ -255,7 +294,7 @@ def test_unknown_picker_options_survive_render_and_colliding_group_tokens(
     assert _picker_names(client, {"primary_muscle_group": exact}) == ["Custom"]
     assert _picker_names(client, {"advanced_isolated_muscles": {"kind": "raw", "value": " alien %_ "}}) == ["Custom"]
     for invalid in ({"equipment": {"kind": "raw"}}, {"equipment": {"kind": "raw", "value": []}},
-                    {"mechanic": exact}, {"equipment": {"kind": "other", "value": "box"}}):
+                    {"grips": exact}, {"equipment": {"kind": "other", "value": "box"}}):
         assert client.post("/filter_exercises", json=invalid).status_code == 400
 
 

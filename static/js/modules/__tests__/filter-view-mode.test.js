@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import rows from '../../../../tests/fixtures/exercise_role_views.json';
+import utilityCells from '../../../../e2e/fixtures/exercise-utility-cells.json';
 
 function vocabulary() {
     const groups = { 'hip-abductors': { label: 'Hip Abductors', side: 'rear' } };
@@ -69,6 +70,23 @@ it('follows delivered names and keeps exact details distinct from their groups',
     expect(view.getMuscleFilterOptions('primary', 'simple').map(item => item.value)).not.toContain('hip-abductors');
 });
 
+it('gives known Utility spellings one name and keeps every other value as stored', async () => {
+    // utils/exercise_labels.py delivers these two spellings; tests/test_exports.py reads the same cases.
+    const view = await load({ ...vocabulary(), utilityAliases: { basic: 'Basic', auxiliary: 'Auxiliary' } });
+    for (const [stored, shown] of utilityCells) {
+        expect.soft(view.transformUtilityDisplay(stored), JSON.stringify(stored)).toBe(shown);
+    }
+    for (const value of [' \t ', '', null, undefined]) expect(view.transformUtilityDisplay(value)).toBe(value);
+});
+
+it.each([
+    ['missing', undefined], ['null', null], ['a string', 'Basic'], ['a list', ['Basic']],
+])('shows Utility as stored when its names are %s', async (_state, utilityAliases) => {
+    const view = await load({ ...vocabulary(), utilityAliases });
+    expect(view.hasVocabulary).toBe(true);
+    for (const value of ['basic', '0', 'length']) expect(view.transformUtilityDisplay(value)).toBe(value);
+});
+
 it.each(['missing', 'malformed', 'incomplete', 'empty'])('preserves raw text when the label block is %s', async state => {
     const block = document.getElementById('exercise-labels');
     if (state === 'missing') block.remove();
@@ -77,6 +95,7 @@ it.each(['missing', 'malformed', 'incomplete', 'empty'])('preserves raw text whe
     await import('../filter-view-mode.js');
     expect(window.FilterViewMode.transformMuscleDisplay('Hip-Adductors', 'simple')).toBe('Hip-Adductors');
     expect(window.FilterViewMode.transformIsolatedMuscleDisplay('inner-thigh', 'advanced')).toBe('inner-thigh');
+    expect(window.FilterViewMode.transformUtilityDisplay('basic')).toBe('basic');
     expect(window.FilterViewMode.hasVocabulary).toBe(false);
 });
 

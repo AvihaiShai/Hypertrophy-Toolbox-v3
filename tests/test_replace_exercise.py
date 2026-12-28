@@ -4,8 +4,13 @@ Tests the POST /replace_exercise endpoint functionality.
 """
 import subprocess
 import sys
+from collections import defaultdict
 
 import pytest
+
+import utils.config
+from utils.database import DatabaseHandler
+from utils.exercise_replacement import _build_replacement_candidates
 
 
 @pytest.mark.parametrize(
@@ -569,3 +574,133 @@ class TestReplaceExerciseResponseFormat:
         [plan_row] = client.get('/get_workout_plan').get_json()['data']
         assert plan_row['exercise'] == replacement
         assert updated_row['media_path'] == plan_row['media_path'] == "Bundled_Fallback/0.jpg"
+
+
+class TestReplacementCandidatesMatchLabels:
+    """Candidates share the current exercise's labels, whatever the stored spelling (#966)."""
+
+    ROUTINE = "Glute Day"
+
+    def test_candidates_match_every_spelling_of_both_labels(
+        self, clean_db, exercise_factory, workout_plan_factory
+    ):
+        for name, muscle, equipment in [
+            ("Current Kickback", "Gluteus Maximus", "Dumbbells"),
+            ("Alias Bridge", "glutes", "dumbbell"),
+            ("Padded Bridge", " GLUTEUS MAXIMUS ", "DB"),
+            ("Canonical Bridge", "Gluteus Maximus", "Dumbbells"),
+            ("Routine Bridge", "glutes", "Dumbbells"),
+            ("Barbell Bridge", "Gluteus Maximus", "Barbell"),
+            ("Dumbbell Curl", "Biceps", "Dumbbells"),
+        ]:
+            exercise_factory(name, primary_muscle_group=muscle, equipment=equipment)
+        # Rows written before names were unified can differ from the catalog in case.
+        clean_db.execute_query("PRAGMA foreign_keys = OFF")
+        workout_plan_factory(exercise_name="current kickback", routine=self.ROUTINE)
+        workout_plan_factory(exercise_name="ROUTINE BRIDGE", routine=self.ROUTINE)
+        clean_db.execute_query("PRAGMA foreign_keys = ON")
+
+        def candidates(routine):
+            return sorted(_build_replacement_candidates(
+                clean_db, routine, "Gluteus Maximus", "Dumbbells", "CURRENT KICKBACK"
+            ))
+
+        expected = ["Alias Bridge", "Canonical Bridge", "Padded Bridge"]
+        assert candidates(self.ROUTINE) == expected
+        # The current exercise is excluded by name, not only as a routine member.
+        assert candidates("Another Day") == [*expected, "Routine Bridge"]
+
+    def test_endpoint_replaces_with_an_alias_spelled_alternative(
+        self, client, exercise_factory, workout_plan_factory
+    ):
+        current = exercise_factory(
+            "Current Kickback",
+            primary_muscle_group="Gluteus Maximus",
+            equipment="Dumbbells",
+        )
+        exercise_factory(
+            "Alias Bridge", primary_muscle_group="glutes", equipment="dumbbell"
+        )
+        plan_id = workout_plan_factory(exercise_name=current, routine=self.ROUTINE)
+
+        response = client.post('/replace_exercise', json={"id": plan_id})
+
+        assert response.status_code == 200
+        data = response.get_json()
+        assert data['ok'] is True, data
+        assert data['data']['new_exercise'] == "Alias Bridge"
+
+    @pytest.mark.parametrize(
+        ("muscle", "expected"),
+        [
+            ("Lower Back", []),
+            ("Erectors", ["Spinae Raise"]),
+        ],
+    )
+    def test_candidates_match_the_label_and_never_its_group(
+        self, clean_db, exercise_factory, muscle, expected
+    ):
+        """Lower Back is also a group that holds Erector Spinae; only the label counts."""
+        for name, stored in [
+            ("Lower Back Raise", "Lower Back"),
+            ("Erectors Raise", "Erectors"),
+            ("Spinae Raise", "Erector Spinae"),
+        ]:
+            exercise_factory(name, primary_muscle_group=stored, equipment="Machine")
+
+        assert _build_replacement_candidates(
+            clean_db, self.ROUTINE, muscle, "Machine", f"{muscle} Raise"
+        ) == expected
+
+    def test_endpoint_keeps_the_no_candidates_reply_for_a_group_only_match(
+        self, client, exercise_factory, workout_plan_factory
+    ):
+        current = exercise_factory(
+            "Lower Back Raise", primary_muscle_group="Lower Back", equipment="Machine"
+        )
+        exercise_factory(
+            "Erectors Raise", primary_muscle_group="Erectors", equipment="Machine"
+        )
+        plan_id = workout_plan_factory(exercise_name=current, routine=self.ROUTINE)
+
+        response = client.post('/replace_exercise', json={"id": plan_id})
+
+        assert response.status_code == 200
+        data = response.get_json()
+        assert data['ok'] is False
+        assert data['error']['code'] == 'NO_CANDIDATES'
+        assert data['error']['reason'] == 'no_candidates'
+
+    def test_unknown_values_match_literally(self, clean_db, exercise_factory):
+        for name, muscle, equipment in [
+            ("Current", "Weird/Box", "box"),
+            ("Exact", "Weird/Box", "box"),
+            ("Muscle case", "weird/box", "box"),
+            ("Muscle padding", " Weird/Box ", "box"),
+            ("Equipment case", "Weird/Box", "Box"),
+        ]:
+            exercise_factory(name, primary_muscle_group=muscle, equipment=equipment)
+
+        assert _build_replacement_candidates(
+            clean_db, self.ROUTINE, "Weird/Box", "box", "Current"
+        ) == ["Exact"]
+
+    def test_shipped_catalog_candidates_are_the_rows_with_the_same_stored_pair(
+        self, catalog_db_path, monkeypatch
+    ):
+        monkeypatch.setattr(utils.config, "DB_FILE", catalog_db_path)
+        with DatabaseHandler() as db:
+            by_pair = defaultdict(set)
+            for row in db.fetch_all(
+                "SELECT exercise_name, primary_muscle_group, equipment FROM exercises"
+            ):
+                pair = (row["primary_muscle_group"], row["equipment"])
+                if all(pair):
+                    by_pair[pair].add(row["exercise_name"])
+            assert len(by_pair) > 100
+
+            for (muscle, equipment), names in by_pair.items():
+                candidates = _build_replacement_candidates(
+                    db, "no such routine", muscle, equipment, ""
+                )
+                assert set(candidates) == names, (muscle, equipment)

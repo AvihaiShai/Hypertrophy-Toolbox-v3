@@ -1,7 +1,8 @@
 """Filter-value query contract used to render workout-plan filters."""
 
-from utils.constants import DIFFICULTY, MECHANIC, UTILITY
-from utils.exercise_labels import DETAIL_GROUP, FILTER_VOCABULARIES, GROUPS, ROLE_FIELDS, ROLE_GROUP
+from utils.exercise_labels import (
+    ATTRIBUTE_VOCABULARIES, DETAIL_GROUP, FILTER_VOCABULARIES, GROUPS, ROLE_FIELDS, ROLE_GROUP,
+)
 from utils.database import DatabaseHandler
 from utils.filter_registry import (
     ALLOWED_COLUMNS,
@@ -11,22 +12,6 @@ from utils.logger import get_logger
 
 
 logger = get_logger()
-
-ENUM_VALUE_MAP = {
-    "mechanic": sorted(set(MECHANIC.values())),
-    "utility": sorted(set(UTILITY.values())),
-    "difficulty": sorted(set(DIFFICULTY.values())),
-}
-
-
-def _normalized_force_values(rows: list[dict]) -> list[str]:
-    """Normalize force values to title case and merge case variants."""
-    values = {
-        value.strip().title()
-        for row in rows
-        if (value := row.get("value"))
-    }
-    return sorted(values)
 
 
 def fetch_filter_values(column: str) -> list:
@@ -46,19 +31,6 @@ def fetch_filter_values(column: str) -> list:
 
     try:
         with DatabaseHandler() as db:
-            if safe_column in ENUM_VALUE_MAP:
-                # The historical workout-plan helper built this mapping inside
-                # each call, so callers received a fresh list.
-                return list(ENUM_VALUE_MAP[safe_column])
-
-            if safe_column == "force":
-                rows = db.fetch_all(
-                    f"SELECT DISTINCT {safe_column} AS value FROM exercises "
-                    f"WHERE {safe_column} IS NOT NULL AND TRIM({safe_column}) <> '' "
-                    f"ORDER BY {safe_column}"
-                )
-                return _normalized_force_values(rows)
-
             if safe_column in FILTER_VOCABULARIES:
                 vocabulary = FILTER_VOCABULARIES[safe_column]
                 rows = db.fetch_all(
@@ -67,10 +39,12 @@ def fetch_filter_values(column: str) -> list:
                     f"SELECT DISTINCT {safe_column} AS value FROM exercises"
                 )
                 # Whitespace-only strings are blank for calculations but still
-                # selectable as exact stored values in the catalog.
+                # selectable as exact stored values in the catalog. Force, Mechanic,
+                # Utility and Difficulty offer no blank option.
                 return sorted({
                     vocabulary.display(value) or value
                     for row in rows if isinstance(value := row["value"], str) and value
+                    and (value.strip() or safe_column not in ATTRIBUTE_VOCABULARIES)
                 })
 
             rows = db.fetch_all(
@@ -90,6 +64,10 @@ def catalog_option_kind(field: str, value: str) -> str:
     if vocabulary is None:
         return ""
     label = vocabulary.find(value)
+    if field in ATTRIBUTE_VOCABULARIES:
+        # Plain HTML options cannot carry padding or control characters reliably.
+        clean = value == value.strip() and value.isprintable()
+        return "" if label or clean else "raw"
     if label is None:
         return "raw"
     # A Scientific role choice always denotes that identity, even when the

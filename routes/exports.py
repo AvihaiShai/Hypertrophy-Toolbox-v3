@@ -32,7 +32,7 @@ def export_to_excel():
     Export all data to Excel using memory-efficient approach.
 
     Query Parameters:
-        view_mode: 'simple' or 'advanced' - determines column naming
+        view_mode: 'simple' or 'advanced' - determines column naming and muscle names
 
     This replaces pandas with direct XlsxWriter usage for better
     memory efficiency and performance on large datasets.

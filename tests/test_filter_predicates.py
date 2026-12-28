@@ -104,6 +104,51 @@ def test_trapezius_parts_are_distinct_and_combine_with_role_filters(
         ) == expected
 
 
+def test_unknown_attribute_values_match_exactly_as_stored(client, exercise_factory):
+    for name, utility in (("Exact", "Strength"), ("Lower", "strength"), ("Padded", " Strength ")):
+        exercise_factory(name, utility=utility)
+    assert _matches(client, Utility="Strength") == ["Exact"]
+    assert _matches(client, Utility="strength") == ["Lower"]
+    assert _matches(client, Utility={"kind": "raw", "value": " Strength "}) == ["Padded"]
+
+
+def test_approved_attribute_spellings_find_the_same_exercises(client, exercise_factory):
+    for name, difficulty in (("A", "Beginner"), ("B", " beginner "), ("C", "novice"), ("D", "Advanced")):
+        exercise_factory(name, difficulty=difficulty)
+    for choice in ("Beginner", "novice"):
+        assert _matches(client, Difficulty=choice) == ["A", "B", "C"]
+        assert filter_exercises({"difficulty": choice}) == ["A", "B", "C"]
+
+
+def test_isolated_is_not_a_spelling_of_isolation(client, exercise_factory):
+    exercise_factory("Curl", mechanic="Isolation")
+    exercise_factory("Odd", mechanic="isolated")
+    assert _matches(client, Mechanic="Isolated") == []
+    assert _matches(client, Mechanic="isolated") == ["Odd"]
+    assert _matches(client, Mechanic="Isolation") == ["Curl"]
+
+
+def test_seed_attribute_filters_combine(client, catalog_db_path, monkeypatch):
+    monkeypatch.setattr(utils.config, "DB_FILE", catalog_db_path)
+    with DatabaseHandler() as db:
+        rows = db.fetch_all(
+            "SELECT exercise_name FROM exercises WHERE force IN ('Push', 'push') "
+            "AND mechanic IN ('Compound', 'compound') AND utility = 'Strength' "
+            "AND difficulty IN ('Beginner', 'beginner', 'novice') ORDER BY exercise_name"
+        )
+    expected = [row["exercise_name"] for row in rows]
+    assert expected
+    assert _matches(
+        client, Force="Push", Mechanic="Compound", Difficulty="Beginner", Utility="Strength",
+    ) == expected
+
+
+def test_force_accepts_the_snake_case_key(client, exercise_factory):
+    exercise_factory("Press", force="push")
+    exercise_factory("Row", force="Pull")
+    assert _matches(client, force="Push") == _matches(client, Force="Push") == ["Press"]
+
+
 class TestFilterPredicatesConstants:
     """Tests for FilterPredicates class constants."""
 
