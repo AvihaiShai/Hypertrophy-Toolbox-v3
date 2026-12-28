@@ -37,6 +37,7 @@ FILTER_MAPPING = {
     "secondary_muscle_group": "secondary_muscle_group",
     "tertiary_muscle_group": "tertiary_muscle_group",
     "advanced_isolated_muscles": "advanced_isolated_muscles",
+    "force": "force",
     "equipment": "equipment",
     "mechanic": "mechanic",
     "utility": "utility",

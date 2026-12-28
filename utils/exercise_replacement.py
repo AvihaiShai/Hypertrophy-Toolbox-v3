@@ -10,6 +10,7 @@ from typing import Any
 
 from utils.database import DatabaseHandler
 from utils.exercise_media import resolve_exercise_media_path
+from utils.filter_predicates import matching_exercises
 from utils.logger import get_logger
 
 logger = get_logger()
@@ -105,30 +106,22 @@ def _build_replacement_candidates(
     equipment: str,
     current_exercise: str,
 ) -> list[str]:
-    candidates_query = """
-        SELECT exercise_name
-        FROM exercises
-        WHERE LOWER(primary_muscle_group) = LOWER(?)
-          AND LOWER(equipment) = LOWER(?)
-          AND LOWER(exercise_name) != LOWER(?)
-    """
-    candidate_rows = db.fetch_all(
-        candidates_query, (muscle, equipment, current_exercise)
+    # Match the labels themselves: a group such as Lower Back is never expanded.
+    candidate_names = matching_exercises(
+        db, {}, {"primary_muscle_group": [muscle], "equipment": [equipment]}
     )
-    candidate_names = [row['exercise_name'] for row in candidate_rows]
 
     routine_exercises_query = """
         SELECT exercise FROM user_selection WHERE routine = ?
     """
     routine_exercises = db.fetch_all(routine_exercises_query, (routine,))
-    routine_exercise_names_lower = {
-        row['exercise'].lower() for row in routine_exercises
-    }
+    excluded_names_lower = {row['exercise'].lower() for row in routine_exercises}
+    excluded_names_lower.add(current_exercise.lower())
 
     return [
         candidate
         for candidate in candidate_names
-        if candidate.lower() not in routine_exercise_names_lower
+        if candidate.lower() not in excluded_names_lower
     ]
 
 

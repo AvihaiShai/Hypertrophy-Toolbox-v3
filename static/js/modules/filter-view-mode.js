@@ -49,6 +49,8 @@
     const vocabulary = readVocabulary();
     const { groups: SIMPLE_MUSCLES = {}, roles = {}, isolated = {},
         roleAliases = {}, isolatedAliases = {} } = vocabulary || {};
+    const delivered = vocabulary?.utilityAliases;
+    const utilityAliases = delivered && typeof delivered === 'object' && !Array.isArray(delivered) ? delivered : {};
 
     // Keep the classic script's public indexes for other pages.
     const DB_TO_SIMPLE = {};
@@ -156,6 +158,14 @@
             }
             return separator + token.replace(token.trim(), label ?? row.label);
         });
+    }
+
+    /** Known Utility spellings share one name. Any other value is shown exactly as stored. */
+    function transformUtilityDisplay(value) {
+        if (typeof value !== 'string') return value;
+        const key = value.trim().toLowerCase();
+        const name = Object.hasOwn(utilityAliases, key) ? utilityAliases[key] : null;
+        return typeof name === 'string' ? name : value;
     }
 
     /** Only details explicitly associated with this role can qualify it. */
@@ -386,6 +396,7 @@
         transformMuscleDisplay,
         transformIsolatedMuscleDisplay,
         relevantDetails,
+        transformUtilityDisplay,
         hasVocabulary: Boolean(vocabulary),
 
         // Filter options

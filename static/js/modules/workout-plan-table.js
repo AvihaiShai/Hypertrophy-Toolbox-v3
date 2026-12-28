@@ -117,6 +117,11 @@ export function transformMuscleDisplay(value, type = 'primary', isolatedMuscles 
     return window.FilterViewMode.transformMuscleDisplay(value);
 }
 
+/** The Utility cell's text, on first render and after a swap. */
+function utilityDisplay(value) {
+    return window.FilterViewMode?.transformUtilityDisplay?.(value) ?? value;
+}
+
 function getSwapButtonMarkup() {
     return `
         <span class="btn-swap-icon" aria-hidden="true">
@@ -494,7 +499,7 @@ export function updateWorkoutPlanTable(exercises) {
                 </div>
             </td>
             ${groups.muscles}
-            <td class="col--low" data-label="Utility">${escapeHtml(exercise.utility || 'N/A')}</td>
+            <td class="col--low" data-label="Utility">${escapeHtml(utilityDisplay(exercise.utility) || 'N/A')}</td>
             ${groups.movement}
             ${renderValueCell('sets', 'Sets', exercise.sets)}
             ${groups.reps}
@@ -615,7 +620,8 @@ export function updateRowMetadata(row, updatedData) {
         const cell = row.querySelector(`[data-label="${label}"]`);
         if (cell) {
             // A grouped line keeps its key and hidden label; only its value changes.
-            (cell.querySelector('.plan-group-value') ?? cell).textContent = updatedData[key] || 'N/A';
+            const value = key === 'utility' ? utilityDisplay(updatedData[key]) : updatedData[key];
+            (cell.querySelector('.plan-group-value') ?? cell).textContent = value || 'N/A';
         }
     });
 }

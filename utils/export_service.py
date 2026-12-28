@@ -10,7 +10,9 @@ and the streaming-threshold helpers) remain in ``utils/export_utils.py``.
 from typing import NamedTuple, Optional
 
 from utils.database import DatabaseHandler
-from utils.exercise_labels import SCIENTIFIC_CAPTIONS
+from utils.exercise_labels import (
+    detail_list_text, detail_text, preferred_role_text, role_text, utility_text,
+)
 from utils.export_utils import MAX_EXPORT_ROWS
 from utils.fatigue import reporting_day
 from utils.measurement_units import get_measurement_system, load_in_units
@@ -26,8 +28,9 @@ from utils.workout_validation import validate_plan_log_bounds
 
 logger = get_logger()
 
-# Columns that contain muscle names and should be transformed in advanced view
+# Muscle role columns, whose names follow the selected view
 MUSCLE_COLUMNS = ['primary_muscle_group', 'secondary_muscle_group', 'tertiary_muscle_group']
+DETAIL_COLUMN = 'advanced_isolated_muscles'
 
 # Column configuration for export matching UI table order
 # Maps database column names to display names for each view mode
@@ -136,30 +139,43 @@ def _weekly_summary_to_rows(summary_dict):
     ]
 
 
-def transform_muscle_value(value, view_mode):
+def transform_muscle_value(value, view_mode, details=None):
     """
-    Transform a muscle name value based on view mode.
+    Name a stored muscle role as the Plan page does in the selected view.
 
-    In advanced mode, transforms simple names like 'Chest' to scientific names
-    like 'Upper / Lower Pectoralis'.
+    'chest' becomes 'Chest' in simple mode. In advanced mode it becomes the
+    exercise's own chest details, such as 'Upper Pectoralis', or
+    'Upper / Lower Pectoralis' when it lists none.
 
     Args:
         value: The muscle name value from the database
         view_mode: 'simple' or 'advanced'
+        details: The exercise's stored detail-muscle list, if any
 
     Returns:
-        Transformed value (or original if no transformation needed)
+        The view's name, or the stored value if the role is unknown or blank
     """
-    if view_mode != 'advanced' or not value:
-        return value
+    return role_text(value, view_mode, details)
 
-    return SCIENTIFIC_CAPTIONS.get(value, value)
+
+def _apply_muscle_names(rows, view_mode=None):
+    """Rename the role and detail cells of a freshly fetched sheet. No view: preferred names."""
+    for row in rows:
+        details = row.get(DETAIL_COLUMN)
+        for column in MUSCLE_COLUMNS:
+            if column in row:
+                value = row[column]
+                row[column] = (
+                    transform_muscle_value(value, view_mode, details) if view_mode else preferred_role_text(value)
+                )
+        if DETAIL_COLUMN in row:
+            row[DETAIL_COLUMN] = detail_list_text(row[DETAIL_COLUMN])
 
 
 def reorder_and_rename_columns(data, column_config, view_mode='simple'):
     """
     Reorder columns to match UI table order and rename based on view mode.
-    Also transforms muscle name values in advanced mode.
+    Also transforms muscle name values.
 
     Args:
         data: List of row dictionaries from database
@@ -182,9 +198,12 @@ def reorder_and_rename_columns(data, column_config, view_mode='simple'):
             if col in row:
                 display_name = display_names.get(col, col)
                 value = row[col]
-                # Transform muscle values in advanced mode
                 if col in MUSCLE_COLUMNS:
-                    value = transform_muscle_value(value, view_mode)
+                    value = transform_muscle_value(value, view_mode, row.get(DETAIL_COLUMN))
+                elif col == DETAIL_COLUMN:
+                    value = detail_list_text(value)
+                elif col == 'utility':
+                    value = utility_text(value)
                 new_row[display_name] = value
         # Add any remaining columns not in the defined order (at the end)
         for key, value in row.items():
@@ -334,6 +353,7 @@ def fetch_all_sheets(db, view_mode):
     session_summary = db.fetch_all(session_summary_query)
     if session_summary:
         _apply_session_dates(session_summary)
+        _apply_muscle_names(session_summary, view_mode)
         sheets_data['Session Summary'] = session_summary
         logger.info(f"Fetched {len(session_summary)} session summary rows")
 
@@ -361,7 +381,9 @@ def fetch_all_sheets(db, view_mode):
     logger.info("Calculating isolated muscles stats")
     isolated_muscles = calculate_isolated_muscles_stats()
     if isolated_muscles:
-        sheets_data['Isolated Muscles'] = isolated_muscles
+        sheets_data['Isolated Muscles'] = [
+            {**row, 'isolated_muscle': detail_text(row['isolated_muscle'])} for row in isolated_muscles
+        ]
         logger.info(f"Generated {len(isolated_muscles)} isolated muscle rows")
 
     system = get_measurement_system(db)
@@ -439,6 +461,7 @@ def stream_export_rows(export_type):
             session_data = db.fetch_all(query)
             if session_data:
                 _apply_session_dates(session_data)
+                _apply_muscle_names(session_data)
                 yield ('Session Summary', measurement_rows(session_data, system))
 
         if export_type == 'all':

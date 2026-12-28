@@ -5,7 +5,10 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from utils.constants import ADVANCED_SET, ADV_SYNONYMS, EQUIPMENT_SYNONYMS, MUSCLE_ALIAS, MUSCLE_GROUPS
+from utils.constants import (
+    ADVANCED_SET, ADV_SYNONYMS, DIFFICULTY, EQUIPMENT_SYNONYMS, FORCE, MECHANIC, MUSCLE_ALIAS,
+    MUSCLE_GROUPS, UTILITY,
+)
 
 
 @dataclass(frozen=True)
@@ -104,11 +107,34 @@ CATALOG_EQUIPMENT = Vocabulary(
     [*_EQUIPMENT_ALIASES, ("BOSU Ball", "Bosu_Ball"), ("Medicine Ball", "Medicine_Ball")],
 )
 
+
+def _preferred_names(domain: str, mapping: dict[str, str], aliases: Iterable[tuple[str, str]] = ()) -> Vocabulary:
+    """Take preferred names from a normalization map, never its other keys.
+
+    Only case variants are approved read aliases. Keys such as `isolated` or
+    `basic or auxiliary` are save-time guesses; a stored value like that, or
+    `Strength`, is offered and matched exactly as stored.
+    """
+    return Vocabulary(domain, dict.fromkeys(mapping.values()), aliases)
+
+
+CATALOG_FORCE = _preferred_names("force", FORCE)
+CATALOG_MECHANIC = _preferred_names("mechanic", MECHANIC)
+CATALOG_UTILITY = _preferred_names("utility", UTILITY)
+CATALOG_DIFFICULTY = _preferred_names("difficulty", DIFFICULTY, [("novice", "Beginner")])
+
 ROLE_FIELDS = ("primary_muscle_group", "secondary_muscle_group", "tertiary_muscle_group")
+ATTRIBUTE_VOCABULARIES = {
+    "force": CATALOG_FORCE,
+    "mechanic": CATALOG_MECHANIC,
+    "utility": CATALOG_UTILITY,
+    "difficulty": CATALOG_DIFFICULTY,
+}
 FILTER_VOCABULARIES = {
     **dict.fromkeys(ROLE_FIELDS, CATALOG_ROLES),
     "advanced_isolated_muscles": CATALOG_ISOLATED,
     "equipment": CATALOG_EQUIPMENT,
+    **ATTRIBUTE_VOCABULARIES,
 }
 
 
@@ -240,26 +266,61 @@ def scientific_name(role: str) -> str:
     return _SCIENTIFIC.get(role, role)
 
 
-# Captions for older, mixed role/detail export columns. These exact matches
-# predate catalog alias resolution and remain separate from the picker.
-SCIENTIFIC_CAPTIONS = {name: scientific_name(name) for name in CATALOG_ROLES.names}
-SCIENTIFIC_CAPTIONS.update({
-    "Erectors": scientific_name("Erector Spinae"),
-    "Lats": detail_name("lats"),
-    "Glutes": "Gluteus Maximus / Medius",
-    "Serratus": detail_name("serratus-anterior"),
-})
+# Text for a stored value. Unknown, blank and missing values come back unchanged.
+def preferred_role_text(value: str | None) -> str | None:
+    label = CATALOG_ROLES.find(value) if value else None
+    return label.display if label else value
+
+
+def utility_text(value: str | None) -> str | None:
+    label = CATALOG_UTILITY.find(value) if value else None
+    return label.display if label else value
+
+
+def _caption_details(role: str) -> tuple[str, ...]:
+    """Details that may replace this role's Scientific caption."""
+    parent = ROLE_GROUP.get(role)
+    if not parent or role not in _DETAIL_CAPTIONS:
+        return ()
+    return _PLAN_DETAILS.get(role, GROUPS[parent].details)
+
+
+def role_text(value: str | None, view_mode: str, details: str | None = None) -> str | None:
+    """Name a role as the Plan page does. `details` is the exercise's stored detail list."""
+    label = CATALOG_ROLES.find(value) if value else None
+    if label is None:
+        return value
+    if view_mode != "advanced":
+        parent = ROLE_GROUP.get(label.display)
+        # An ungrouped role such as Back has no Simple name and keeps its stored text.
+        return GROUPS[parent].label if parent else value
+    allowed = _caption_details(label.display)
+    tokens = re.split("[,;]", details) if allowed and isinstance(details, str) else []
+    found = [CATALOG_ISOLATED.find(token) for token in tokens]
+    names = [detail_name(detail.display) for detail in found if detail and detail.display in allowed]
+    return ", ".join(names) or scientific_name(label.display)
+
+
+def detail_text(value: str) -> str:
+    label = CATALOG_ISOLATED.find(value)
+    return detail_name(label.display) if label else value
+
+
+def detail_list_text(value: str | None) -> str | None:
+    """Rename the known tokens of a `,` or `;` list, keeping its separators and spacing."""
+    if not isinstance(value, str):
+        return value
+    return re.sub(r"[^,;\s](?:[^,;]*[^,;\s])?", lambda token: detail_text(token[0]), value)
 
 
 def exercise_label_data() -> dict:
     """Serialize public names and picker values only, never internal calculation keys."""
     roles = {}
     for name in CATALOG_ROLES.names:
-        parent = ROLE_GROUP.get(name)
-        details = ()
-        if parent and name in _DETAIL_CAPTIONS:
-            details = _PLAN_DETAILS.get(name, GROUPS[parent].details)
-        roles[name] = {"group": parent, "scientific": scientific_name(name), "details": details}
+        roles[name] = {
+            "group": ROLE_GROUP.get(name), "scientific": scientific_name(name),
+            "details": _caption_details(name),
+        }
     return {
         "groups": {key: {"label": group.label, "side": group.side} for key, group in GROUPS.items()},
         "roles": roles,
@@ -267,4 +328,5 @@ def exercise_label_data() -> dict:
                      for name in CATALOG_ISOLATED.names},
         "roleAliases": CATALOG_ROLES.spellings,
         "isolatedAliases": CATALOG_ISOLATED.spellings,
+        "utilityAliases": CATALOG_UTILITY.spellings,
     }

@@ -21,6 +21,8 @@ import { confirmErase, eraseError, eraseModalTransition, eraseReceipt, nextDocum
 import { renewGeneration } from './generation-client';
 import { carriesRoutine, collectConsoleUrls } from './request-privacy';
 import reviewMocks from './fixtures/routine-review-mocks.json';
+import roleCells from './fixtures/exercise-role-cells.json';
+import utilityCells from './fixtures/exercise-utility-cells.json';
 import {
   API_ENDPOINTS,
   ROUTES,
@@ -678,6 +680,89 @@ test.describe('Workout Plan Page', () => {
     await expect.poll(() => page.locator('#exercise').evaluate(select =>
       Array.from((select as HTMLSelectElement).options, option => option.value).filter(Boolean).sort()
     )).toEqual(matches.sort());
+  });
+
+  test('Force, Mechanic, Utility and Difficulty list every stored value and filter by it', async ({ page }) => {
+    await filterToggle(page).click();
+    const options = (id: string) => page.locator(`#${id}`).evaluate(select =>
+      Array.from((select as HTMLSelectElement).options, option => option.textContent).slice(1));
+    expect(await options('force')).toEqual(['Hold', 'Pull', 'Push']);
+    expect(await options('mechanic')).toEqual(['Compound', 'Hold', 'Isolation']);
+    expect(await options('utility')).toEqual(['Auxiliary', 'Basic', 'Conditioning', 'Mobility/Recovery', 'Strength']);
+    expect(await options('difficulty')).toEqual(['Advanced', 'Beginner', 'Intermediate']);
+
+    const choose = async (id: string, value: string) => {
+      const filtered = page.waitForResponse(response => new URL(response.url()).pathname === '/filter_exercises');
+      await page.locator(`#${id}`).selectOption(value, { force: true });
+      const response = await filtered;
+      return { sent: response.request().postDataJSON(), names: (await response.json()).data as string[] };
+    };
+    const matching = async (filters: Record<string, string>) =>
+      (await (await page.request.post('/filter_exercises', { data: filters })).json()).data as string[];
+    // Beginner includes the exercises stored as novice, which has no option of its own.
+    const beginner = await choose('difficulty', 'Beginner');
+    expect(beginner.sent).toEqual({ Difficulty: 'Beginner' });
+    expect(beginner.names).toEqual(await matching({ Difficulty: 'novice' }));
+    expect(beginner.names).toContain('Cable Pushdown');
+    // Strength has no approved meaning, so it is sent and matched as stored.
+    const strength = await choose('utility', 'Strength');
+    expect(strength.sent).toEqual({ Difficulty: 'Beginner', Utility: 'Strength' });
+    expect(strength.names.length).toBeGreaterThan(600);
+    expect(strength.names.length).toBeLessThan(beginner.names.length);
+    expect(beginner.names).toEqual(expect.arrayContaining(strength.names));
+    expect(await matching({ Difficulty: 'Beginner', Utility: 'strength' })).toEqual([]);
+    await expect.poll(() => page.locator('#exercise').evaluate(select =>
+      Array.from((select as HTMLSelectElement).options, option => option.value).filter(Boolean).sort()
+    )).toEqual(strength.names.sort());
+  });
+
+  test('the Plan page names roles as the shared Excel cases expect', async ({ page }) => {
+    // tests/test_exports.py checks the Excel cells against the same cases.
+    const shown = await page.evaluate(async ({ cases, modulePath }) => {
+      // The function that writes the three role lines of a Plan row.
+      const { transformMuscleDisplay } = await import(modulePath) as {
+        transformMuscleDisplay(value: string, type: string, details: string | null): string;
+      };
+      const view = (window as unknown as { FilterViewMode: { setViewMode(mode: string): void } }).FilterViewMode;
+      const named = (mode: string) => {
+        view.setViewMode(mode);
+        return cases.map(([role, details]) => transformMuscleDisplay(role, 'primary', details || null));
+      };
+      const names = { simple: named('simple'), scientific: named('advanced') };
+      view.setViewMode('simple');
+      return names;
+    }, { cases: roleCells, modulePath: '/static/js/modules/workout-plan-table.js' });
+    expect(shown).toEqual({
+      simple: roleCells.map(([, , simple]) => simple),
+      scientific: roleCells.map(([, , , scientific]) => scientific),
+    });
+  });
+
+  test('Utility reads alike on first render and after a swap, from stored text the API leaves alone', async ({ page }) => {
+    // tests/test_exports.py checks the Excel cells against the same cases.
+    const shown = await page.evaluate(cases => {
+      const view = (window as unknown as { FilterViewMode: { transformUtilityDisplay(value: string): string } })
+        .FilterViewMode;
+      return cases.map(([stored]) => view.transformUtilityDisplay(stored));
+    }, utilityCells);
+    expect(shown).toEqual(utilityCells.map(([, name]) => name));
+
+    await addPlanRow(page.request, ROUTINE_B, 'Cable Pushdown');
+    await loadPlan(page, true);
+    type Stored = PlanRow & { utility: string | null };
+    const stored = (await planData(page.request) as Stored[]).find(record => record.exercise === 'Cable Pushdown')!;
+    expect(stored.utility).toBe('basic');
+    const cell = planRow(page, stored.id).locator('td[data-label="Utility"]');
+    await expect(cell).toHaveText('Basic');
+
+    const swapped = page.waitForResponse(response => new URL(response.url()).pathname === '/replace_exercise');
+    await planRow(page, stored.id).getByRole('button', { name: 'Swap exercise' }).click();
+    const updated = (await (await swapped).json()).data.updated_row as Stored;
+    await expect(planRow(page, stored.id).locator('.exercise-name')).toHaveText(updated.exercise);
+    const names = Object.fromEntries(utilityCells) as Record<string, string>;
+    await expect(cell).toHaveText(updated.utility ? names[updated.utility] ?? updated.utility : 'N/A');
+    expect(Object.keys(names)).toContain(updated.utility);
+    await planPost(page.request, '/remove_exercise', { id: stored.id });
   });
 
   test('direct Hamstrings association stays narrower than the group on a mode round trip', async ({ page }) => {
