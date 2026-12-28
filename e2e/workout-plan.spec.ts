@@ -6471,3 +6471,116 @@ test('Generation reset discards all six Workout Controls in both tabs, including
       expect(await tab.evaluate(() => sessionStorage.getItem('hypertrophy_workout_controls_v1'))).toBeNull();
     }
   });
+
+test.describe('Add Exercise waits for the selected exercise estimate (#1097)', () => {
+  const ESTIMATE = '**/api/user_profile/estimate**';
+  // Every value differs from the suggestion and from the page defaults.
+  const PREVIOUS = { min_rep: '2', max_rep_range: '3', sets: '7', rir: '5', weight: '60' };
+  const SUGGESTED = { weight: 42.5, sets: 4, min_rep_range: 9, max_rep_range: 11, rir: 1, rpe: 9 };
+  const DEFAULTS = { weight: 25, sets: 3, min_rep_range: 6, max_rep_range: 8, rir: 3, rpe: 7 };
+  const addButton = (page: Page) => page.locator(SELECTORS.ADD_EXERCISE_BTN);
+
+  /** Hold the estimate reply, then answer with the suggestion or with a server error. */
+  async function holdEstimate(page: Page, status = 200) {
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    let count = 0;
+    await page.route(ESTIMATE, async route => {
+      count += 1;
+      await held;
+      const { min_rep_range: min_rep, max_rep_range: max_rep, ...rest } = SUGGESTED;
+      const body = status === 200
+        ? { ok: true, status: 'success', data: { ...rest, min_rep, max_rep, source: 'profile', reason: 'profile', is_dumbbell: false } }
+        : { ok: false, status: 'error', message: 'Injected failure', error: { code: 'INTERNAL_ERROR', message: 'Injected failure' } };
+      await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    });
+    return { release, count: () => count };
+  }
+
+  /** Leave another exercise's values in the controls, select Squat and click Add while its estimate is held. */
+  async function addWhileEstimateIsHeld(page: Page, status = 200) {
+    await resetWorkoutPlan(page);
+    await loadPlan(page);
+    await selectMotionRoutine(page);
+    for (const [id, value] of Object.entries(PREVIOUS)) await page.fill('#' + id, value);
+    const adds: Request[] = [];
+    page.on('request', request => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname === API_ENDPOINTS.ADD_EXERCISE) adds.push(request);
+    });
+    const estimate = await holdEstimate(page, status);
+    await page.locator(SELECTORS.EXERCISE_SEARCH).selectOption(SQUAT);
+    await expect.poll(estimate.count).toBe(1);
+    await addButton(page).click();
+    return { adds, estimate };
+  }
+
+  const added = (page: Page) => page.waitForResponse(response =>
+    response.request().method() === 'POST' && new URL(response.url()).pathname === API_ENDPOINTS.ADD_EXERCISE);
+
+  test('one click saves the selected exercise with its own six values, not the previous ones', async ({ page }) => {
+    const { adds, estimate } = await addWhileEstimateIsHeld(page);
+    await expect(addButton(page)).toHaveAttribute('aria-busy', 'true');
+    expect(adds, 'nothing is sent while the estimate is pending').toHaveLength(0);
+    expect(await planData(page.request)).toEqual([]);
+    const saved = added(page);
+    estimate.release();
+    expect((await saved).status()).toBe(200);
+    await expectToast(page, /exercise added/i);
+    expect(adds).toHaveLength(1);
+    expect(await planData(page.request)).toMatchObject([{ exercise: SQUAT, routine: ROUTINE_A, ...SUGGESTED }]);
+    expect(await planData(page.request)).toHaveLength(1);
+  });
+
+  test('sets and weight typed during the wait are saved with the other suggested values', async ({ page }) => {
+    const { adds, estimate } = await addWhileEstimateIsHeld(page);
+    await page.fill('#sets', '6');
+    await page.fill('#weight', '47.5');
+    expect(adds, 'nothing is sent while the estimate is pending').toHaveLength(0);
+    const saved = added(page);
+    estimate.release();
+    expect((await saved).status()).toBe(200);
+    await expect(page.locator('#sets')).toHaveValue('6');
+    await expect(page.locator('#weight')).toHaveValue('47.5');
+    expect(await planData(page.request)).toMatchObject([
+      { exercise: SQUAT, routine: ROUTINE_A, ...SUGGESTED, sets: 6, weight: 47.5 },
+    ]);
+    expect(adds).toHaveLength(1);
+  });
+
+  test.describe('a failed estimate', () => {
+    test.use({
+      consoleAllowlist: { expected: [
+        {
+          match: 'Failed to load resource: the server responded with a status of 500 (Internal Server Error)',
+          reason: 'Chromium reports the injected estimate failure',
+        },
+        {
+          match: /^\[req_[0-9a-z_]+\] API Error: \{url: \/api\/user_profile\/estimate\?exercise=Barbell%20Squat, method: GET, status: 500, error: Object\}$/,
+          reason: 'fetch-wrapper.js reports the injected 500 on the estimate request',
+        },
+        {
+          match: /^\[req_[0-9a-z_]+\] API Error \(final\): \{url: \/api\/user_profile\/estimate\?exercise=Barbell%20Squat, method: GET, error: Object\}$/,
+          reason: 'fetch-wrapper.js reports the final failure of the estimate request, which has no retry',
+        },
+      ] },
+    });
+
+    test('saves nothing, says so, and lets the next click save the displayed defaults', async ({ page }) => {
+      const { adds, estimate } = await addWhileEstimateIsHeld(page, 500);
+      expect(adds, 'nothing is sent while the estimate is pending').toHaveLength(0);
+      estimate.release();
+      await expectToast(page, 'Suggested values for ' + SQUAT + ' could not be loaded, so it was not added.');
+      await expect(addButton(page)).toBeEnabled();
+      await expect(addButton(page)).toHaveAttribute('aria-busy', 'false');
+      expect(adds).toHaveLength(0);
+      expect(await planData(page.request)).toEqual([]);
+      await expect(page.locator('#weight')).toHaveValue('25');
+      await expect(page.locator('#sets')).toHaveValue('3');
+      const saved = added(page);
+      await addButton(page).click();
+      expect((await saved).status()).toBe(200);
+      expect(await planData(page.request)).toMatchObject([{ exercise: SQUAT, routine: ROUTINE_A, ...DEFAULTS }]);
+      expect(adds).toHaveLength(1);
+    });
+  });
+});

@@ -44,6 +44,54 @@ export function guardEffortDraft() {
     return () => revision === effortRevision;
 }
 
+// Sets and reps typed after a request starts survive its reply (#1097).
+const countRevisions = { sets: 0, min_rep: 0, max_rep_range: 0 };
+
+export function markCountEdited(id) {
+    if (id in countRevisions) ++countRevisions[id];
+}
+
+export function guardCountDrafts() {
+    const seen = { ...countRevisions };
+    return id => seen[id] === countRevisions[id];
+}
+
+const writeEveryCount = () => true;
+
+// One result for the whole time an estimate is pending (#1097). A newer request
+// keeps it open, and only the newest request or a cancellation ends it, as
+// 'applied', 'failed' or 'cancelled'.
+let pendingEstimate = null;
+let controlRequests = 0;
+
+function openPendingEstimate() {
+    if (pendingEstimate) return;
+    let resolve;
+    const promise = new Promise(done => { resolve = done; });
+    pendingEstimate = { promise, resolve };
+}
+
+function settlePendingEstimate(outcome) {
+    const settled = pendingEstimate;
+    pendingEstimate = null;
+    settled?.resolve(outcome);
+}
+
+export function estimatePending() {
+    return pendingEstimate !== null;
+}
+
+/** Resolves with how the pending estimate ended. Call only while one is pending. */
+export function pendingEstimateOutcome() {
+    return pendingEstimate ? pendingEstimate.promise : Promise.resolve('cancelled');
+}
+
+/** Tells whether a request that can fill the controls has started since. */
+export function guardEstimateStart() {
+    const seen = controlRequests;
+    return () => seen === controlRequests;
+}
+
 export function resetWeightUserDirty() {
     weightUserDirty = false;
 }
@@ -60,14 +108,14 @@ export function initializeWeightDirtyTracking() {
     document.addEventListener('measurements:changed', refreshEstimateTrace);
 }
 
-function applyEstimateToWorkoutControls(estimate, applyEffort) {
+function applyEstimateToWorkoutControls(estimate, applyEffort, canWriteCount = writeEveryCount) {
     const resolved = resolveProfileEstimate(estimate);
     if (!weightUserDirty) {
         setWorkoutControlValue('weight', resolved.weight);
     }
-    setWorkoutControlValue('sets', resolved.sets);
-    setWorkoutControlValue('min_rep', resolved.min_rep);
-    setWorkoutControlValue('max_rep_range', resolved.max_rep);
+    if (canWriteCount('sets')) setWorkoutControlValue('sets', resolved.sets);
+    if (canWriteCount('min_rep')) setWorkoutControlValue('min_rep', resolved.min_rep);
+    if (canWriteCount('max_rep_range')) setWorkoutControlValue('max_rep_range', resolved.max_rep);
     if (applyEffort) {
         setWorkoutControlValue('rir', resolved.rir);
         setWorkoutControlValue('rpe', resolved.rpe);
@@ -113,7 +161,9 @@ export function neutralizeEstimateState() {
     ++estimateVersion;
     markEffortEdited();
     pendingEffortGuard = null;
+    pendingCountGuard = null;
     document.documentElement.removeAttribute(CONTROLS_BUSY_ATTR);
+    settlePendingEstimate('cancelled');
     // Forget the remembered estimate so the learned Apply/Keep/Reset actions, the
     // ± nudges, and "Reset to suggestion" — all of which read latestTracePayload —
     // cannot act on the de-selected exercise even if a stray node lingered.
@@ -226,11 +276,12 @@ async function resetLearnedForCurrentExercise() {
     if (!exerciseName) return;
     const version = estimateVersion;
     const guard = guardEffortDraft();
+    const counts = guardCountDrafts();
     try {
         await api.post('/api/user_profile/calibration/reset', { exercise: exerciseName });
         showToast('success', 'Learned data reset for this exercise');
         // Re-fetch so the controls fall back to the last-log / Profile estimate.
-        if (version === estimateVersion) await requestEstimate(guard);
+        if (version === estimateVersion) await requestEstimate(guard, counts);
     } catch (error) {
         showToast('error', error?.message || 'Failed to reset learned data', {
             requestId: error?.requestId,
@@ -247,13 +298,14 @@ async function ignoreRelatedTransferForCurrentExercise() {
     if (!sourceExercise || !targetExercise) return;
     const version = estimateVersion;
     const guard = guardEffortDraft();
+    const counts = guardCountDrafts();
     try {
         await api.post('/api/user_profile/calibration/ignore_transfer', {
             source_exercise: sourceExercise,
             target_exercise: targetExercise,
         });
         showToast('success', 'Related suggestion ignored for this exercise');
-        if (version === estimateVersion) await requestEstimate(guard);
+        if (version === estimateVersion) await requestEstimate(guard, counts);
     } catch (error) {
         showToast('error', error?.message || 'Failed to ignore related suggestion', {
             requestId: error?.requestId,
@@ -268,12 +320,15 @@ async function ignoreRelatedTransferForCurrentExercise() {
 let latestTracePayload = null;
 let estimateVersion = 0;
 let pendingEffortGuard = null;
+let pendingCountGuard = null;
 
 function beginEstimateRequest(exercise) {
     const version = ++estimateVersion;
     const pounds = imperial();
-    return () => version === estimateVersion && pounds === imperial()
+    const isNewest = () => version === estimateVersion;
+    const isCurrent = () => isNewest() && pounds === imperial()
         && exercise === (document.getElementById('exercise')?.value || '');
+    return { isCurrent, isNewest };
 }
 
 function updateEstimateTraceUI(estimate) {
@@ -305,11 +360,11 @@ async function refreshEstimateTrace() {
     if (pendingEffortGuard) {
         // The earlier recommendation hasn't arrived. Resolve this selection
         // in the new system and let only its current response update controls.
-        await requestEstimate(pendingEffortGuard);
+        await requestEstimate(pendingEffortGuard, pendingCountGuard || writeEveryCount);
         return;
     }
     if (!latestTracePayload) return;
-    const isCurrent = beginEstimateRequest(exercise);
+    const { isCurrent } = beginEstimateRequest(exercise);
     const container = document.getElementById('workout-estimate-trace');
     const toggle = document.getElementById('workout-estimate-trace-toggle');
     container.replaceChildren();
@@ -617,41 +672,56 @@ export function bindEstimateTraceToggle() {
  * suite stopped waiting for `networkidle`, since `networkidle` had been standing
  * in for this signal by accident.
  *
- * Display-only and never read by application code, so it changes no behavior; it
- * only makes an existing internal state observable. Set synchronously before the
- * first await so a caller that has just dispatched the change event already sees
- * it, and cleared in `finally` so a failed estimate cannot strand it.
+ * Display-only and never read by application code. Add Exercise waits on the
+ * pending state behind it (`estimatePending()` and `pendingEstimateOutcome()`),
+ * not on the attribute. Set synchronously, ahead of the request, so a caller
+ * that has just dispatched the change event already sees it, and cleared in
+ * `finally` so a failed estimate cannot strand it.
  *
  * A superseded request cannot update the controls or clear the newest
- * request's marker. Clearing the selection releases it immediately.
+ * request's marker. Clearing the selection releases it immediately. The newest
+ * request clears it even when its selection was dropped without a change event.
  */
 const CONTROLS_BUSY_ATTR = 'data-workout-controls-busy';
 
 export async function applyUserProfileEstimateForSelectedExercise() {
-    return requestEstimate(guardEffortDraft());
+    return requestEstimate(guardEffortDraft(), guardCountDrafts());
 }
 
-async function requestEstimate(guard) {
+async function requestEstimate(guard, canWriteCount = writeEveryCount) {
     const exerciseName = document.getElementById('exercise')?.value || '';
 
-    const isCurrent = beginEstimateRequest(exerciseName);
+    const { isCurrent, isNewest } = beginEstimateRequest(exerciseName);
+    ++controlRequests;
     pendingEffortGuard = guard;
+    pendingCountGuard = canWriteCount;
+    openPendingEstimate();
     updateEstimateTraceUI(null);
     document.documentElement.setAttribute(CONTROLS_BUSY_ATTR, '1');
+    // A reply for a selection that is gone writes nothing and counts as cancelled.
+    let outcome = 'cancelled';
     try {
         const response = await api.get(
             `/api/user_profile/estimate?exercise=${encodeURIComponent(exerciseName)}`,
             { showLoading: false, showErrorToast: false, retries: 0 }
         );
-        if (isCurrent()) applyEstimateToWorkoutControls(response.data || response, guard());
+        if (isCurrent()) {
+            applyEstimateToWorkoutControls(response.data || response, guard(), canWriteCount);
+            outcome = 'applied';
+        }
     } catch (error) {
         if (!isCurrent()) return;
         console.warn('Unable to apply user profile estimate:', error);
-        applyEstimateToWorkoutControls(null, guard());
+        applyEstimateToWorkoutControls(null, guard(), canWriteCount);
+        outcome = 'failed';
     } finally {
-        if (isCurrent()) {
+        // Only the request version decides, so a dropped selection cannot strand
+        // the marker or a waiting Add.
+        if (isNewest()) {
             pendingEffortGuard = null;
+            pendingCountGuard = null;
             document.documentElement.removeAttribute(CONTROLS_BUSY_ATTR);
+            settlePendingEstimate(outcome);
         }
     }
 }
