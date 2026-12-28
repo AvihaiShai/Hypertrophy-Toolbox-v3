@@ -12,10 +12,10 @@ Every test count in this repository's prose should link here rather than restate
 
 | Metric | Value |
 |---|---|
-| Playwright tests (chromium) | **1427** |
+| Playwright tests (chromium) | **1428** |
 | Playwright spec files | **36** |
-| Required functional gate — `E2E Functional (Chromium)` | **1115** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **8138** across 211 files |
+| Required functional gate — `E2E Functional (Chromium)` | **1116** tests across 25 specs |
+| pytest collected nodes (deterministic subset) | **8218** across 211 files |
 | pytest test files (all) | **212** |
 | JS unit cases (Vitest) | **893** across 33 files |
 | Hard waits (lines containing waitForTimeout) | **70** across 14 files |
@@ -61,7 +61,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `volume-splitter.spec.ts` | 124 | yes |
 | `workout-log.spec.ts` | 41 | yes |
 | `workout-plan-desktop-contract.spec.ts` | 16 | — |
-| `workout-plan.spec.ts` | 194 | yes |
+| `workout-plan.spec.ts` | 195 | yes |
 
 ## pytest files
 
@@ -135,13 +135,13 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_erase_data_outcomes.py` | 62 |
 | `tests/test_error_page_contract.py` | 12 |
 | `tests/test_errors_utils.py` | 36 |
-| `tests/test_exercise_labels.py` | 71 |
+| `tests/test_exercise_labels.py` | 73 |
 | `tests/test_exercise_manager.py` | 42 |
 | `tests/test_exercise_media.py` | 6 |
 | `tests/test_export_blank_rep_bounds_contract.py` | 5 |
 | `tests/test_export_blank_rep_bounds_gate0.py` | 12 |
 | `tests/test_export_weekly_summary_sheet.py` | 4 |
-| `tests/test_exports.py` | 107 |
+| `tests/test_exports.py` | 145 |
 | `tests/test_fatigue.py` | 134 |
 | `tests/test_fatigue_context.py` | 34 |
 | `tests/test_fatigue_golden.py` | 1 |
@@ -150,9 +150,9 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_fatigue_reporting_day.py` | 100 |
 | `tests/test_fatigue_routes.py` | 20 |
 | `tests/test_fatigue_stage4_observer.py` | 27 |
-| `tests/test_filter_predicates.py` | 46 |
+| `tests/test_filter_predicates.py` | 51 |
 | `tests/test_filter_registry.py` | 10 |
-| `tests/test_filter_values.py` | 10 |
+| `tests/test_filter_values.py` | 38 |
 | `tests/test_frame_routes_runner.py` | 10 |
 | `tests/test_free_exercise_db_mapping.py` | 86 |
 | `tests/test_generation_concurrency.py` | 34 |
@@ -222,7 +222,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_release_workflow_contracts.py` | 204 |
 | `tests/test_remove_exercise_characterization.py` | 47 |
 | `tests/test_rep_range_integrity.py` | 53 |
-| `tests/test_replace_exercise.py` | 20 |
+| `tests/test_replace_exercise.py` | 27 |
 | `tests/test_reset_generation.py` | 13 |
 | `tests/test_routine_labels.py` | 41 |
 | `tests/test_routine_log_privacy.py` | 17 |

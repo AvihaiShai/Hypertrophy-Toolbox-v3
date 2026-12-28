@@ -680,6 +680,40 @@ test.describe('Workout Plan Page', () => {
     )).toEqual(matches.sort());
   });
 
+  test('Force, Mechanic, Utility and Difficulty list every stored value and filter by it', async ({ page }) => {
+    await filterToggle(page).click();
+    const options = (id: string) => page.locator(`#${id}`).evaluate(select =>
+      Array.from((select as HTMLSelectElement).options, option => option.textContent).slice(1));
+    expect(await options('force')).toEqual(['Hold', 'Pull', 'Push']);
+    expect(await options('mechanic')).toEqual(['Compound', 'Hold', 'Isolation']);
+    expect(await options('utility')).toEqual(['Auxiliary', 'Basic', 'Conditioning', 'Mobility/Recovery', 'Strength']);
+    expect(await options('difficulty')).toEqual(['Advanced', 'Beginner', 'Intermediate']);
+
+    const choose = async (id: string, value: string) => {
+      const filtered = page.waitForResponse(response => new URL(response.url()).pathname === '/filter_exercises');
+      await page.locator(`#${id}`).selectOption(value, { force: true });
+      const response = await filtered;
+      return { sent: response.request().postDataJSON(), names: (await response.json()).data as string[] };
+    };
+    const matching = async (filters: Record<string, string>) =>
+      (await (await page.request.post('/filter_exercises', { data: filters })).json()).data as string[];
+    // Beginner includes the exercises stored as novice, which has no option of its own.
+    const beginner = await choose('difficulty', 'Beginner');
+    expect(beginner.sent).toEqual({ Difficulty: 'Beginner' });
+    expect(beginner.names).toEqual(await matching({ Difficulty: 'novice' }));
+    expect(beginner.names).toContain('Cable Pushdown');
+    // Strength has no approved meaning, so it is sent and matched as stored.
+    const strength = await choose('utility', 'Strength');
+    expect(strength.sent).toEqual({ Difficulty: 'Beginner', Utility: 'Strength' });
+    expect(strength.names.length).toBeGreaterThan(600);
+    expect(strength.names.length).toBeLessThan(beginner.names.length);
+    expect(beginner.names).toEqual(expect.arrayContaining(strength.names));
+    expect(await matching({ Difficulty: 'Beginner', Utility: 'strength' })).toEqual([]);
+    await expect.poll(() => page.locator('#exercise').evaluate(select =>
+      Array.from((select as HTMLSelectElement).options, option => option.value).filter(Boolean).sort()
+    )).toEqual(strength.names.sort());
+  });
+
   test('direct Hamstrings association stays narrower than the group on a mode round trip', async ({ page }) => {
     await filterToggle(page).click();
     const target = page.locator('#advanced_isolated_muscles');

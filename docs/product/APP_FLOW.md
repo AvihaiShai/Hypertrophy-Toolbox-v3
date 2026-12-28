@@ -264,7 +264,7 @@ below in place. The two summary pages refetch their data when the mode changes. 
 | Plan table Muscles lines | Each line's text is re-derived from its stored raw value, with no refetch. A swap stores the replacement's raw values and writes the lines in the current naming, so they stay correct through later switches. Simple lists each known group once on the Isolated Muscles line, in first-seen order. Scientific retains the individual parts and shows relevant details from comma- or semicolon-separated lists on the three role lines. Without a matching detail, Quadriceps reads Rectus Femoris / Outer Quadricep, as in Excel. Gluteus Medius stays on the detail line when the role is Gluteus Maximus |
 | Plan table **Simple / Advanced** button | A second control for the same setting, created in the table's own controls row. It flips the same stored value, so the two buttons stay in step. In Simple mode the Utility, Movement and Supporting muscles columns and the Tertiary line of Muscles are hidden by CSS; Scientific shows them |
 | Weekly Summary and Session Summary | The page refetches its summary (`GET /weekly_summary`, or for Session Summary the refresh its [Muscle Contribution Mode](#session-summary--session_summary) row describes) and re-renders the muscle-group rows in the new naming. The server-rendered isolated-muscle cells are relabelled in place from their stored raw value |
-| Excel export | The value is sent as `view_mode` on `GET /export_to_excel`. `advanced` renames the Workout Plan columns (for example `Primary Muscle` becomes `Primary Muscle Group`) and swaps muscle names for the scientific ones; any other value is treated as `simple`. Both modes append `Time Cap (sec)`, `EMOM Interval (sec)` and `EMOM Rounds` after `Exercise Order` (columns V–X), preserving columns A–U. Timing values are exported as stored, with empty cells for missing values |
+| Excel export | The value is sent as `view_mode` on `GET /export_to_excel`. `advanced` renames the Workout Plan columns (for example `Primary Muscle` becomes `Primary Muscle Group`); any other value is treated as `simple`. On the Workout Plan and Session Summary sheets the three muscle columns follow the mode: Simple writes the group name the pages show (Quads, Glutes, Lower Back) and Scientific writes the Scientific name (Rectus Femoris / Outer Quadricep, Gluteus Maximus, Erector Spinae). Every known spelling is resolved first, so `chest` and `Chest` give the same cell. Detail-muscle lists on those sheets and the muscle names on the Isolated Muscles sheet use each known muscle's readable name in both modes, keeping the list's separators. Text the vocabulary does not know is written as stored. The Weekly Summary sheet keeps the calculation's muscle names in both modes. `POST /export_large_dataset` takes no mode: its two muscle columns carry the stored name with known spellings resolved (Quadriceps, Erector Spinae). Both modes append `Time Cap (sec)`, `EMOM Interval (sec)` and `EMOM Rounds` after `Exercise Order` (columns V–X), preserving columns A–U. Timing values are exported as stored, with empty cells for missing values |
 
 Two Plan surfaces do not follow the toggle: the Volume targets drawer and Review this routine
 show the Basic muscle-group names (for example Front-Shoulder) in both modes, so their rows can be
@@ -287,6 +287,14 @@ Equipment filters and the generator both recognize `kettlebell` as Kettlebells. 
 also accepts Medicine Ball and BOSU Ball alongside their underscored spellings. Reading the picker, calculating totals and restarting with the same seed leave
 both catalog tables untouched. Weekly and session summaries combine equivalent muscle names
 and retain each role’s weight. Volume progress and fatigue retain their own credit rules.
+
+**Force, Mechanic, Utility and Difficulty.** Each of these four filters offers every distinct
+value stored in the catalog, apart from blanks. Case and surrounding-whitespace variants of a
+preferred name share one option, and `novice` is found under Beginner. Any other stored value,
+such as Strength under Utility or Hold under Mechanic, is offered and matched exactly as stored,
+including its case. A value with surrounding whitespace or control characters uses the quoted
+catalog option described above. `POST /filter_exercises` accepts the `raw` and `label` forms
+for these four fields, and the lowercase key `force` alongside `Force`.
 
 ---
 
@@ -465,7 +473,7 @@ scale it fits a 1920 px window in Scientific mode and, in Simple mode, windows f
 | Inline RIR / RPE | API | Edit either value to change both on that row, including the compact prescription. Enter or leaving the editor saves the pair once. Escape cancels, even after stepping. A blank reverts. Opening and leaving a historical pair preserves it. Deliberately retyping one value updates its companion if needed |
 | Drag to reorder | API | Drag by the handle in either layout. A linked partner moves alongside the dragged exercise. `POST /update_exercise_order` saves the order as an atomic batch. Invalid entries return `VALIDATION_ERROR` 400. The list reloads the saved order after validation or write failures |
 | Remove row | API | `POST /remove_exercise` removes the selected exercise and its linked logs and clears any surviving superset links in that group together. For each exercise named in those logs, the same transaction recalculates existing learned strength from surviving scored sets or clears it when none are usable. The response includes the IDs of the rows left in that routine at deletion in `data.remaining_ids`, an empty list when none remain. The week preview uses these IDs to tell whether the routine stayed populated. If the deletion fails, all rows and links are preserved. A non-numeric id returns `VALIDATION_ERROR` 400. The page names each removal with a new ID in the `X-Plan-Edit-ID` header. If the reply is lost, it asks `GET /api/plan_edits/<edit_id>` whether the removal committed. If it did, the page shows the saved reply as a normal success. It waits while the removal is still running and never sends it again. If the outcome cannot be established, it shows the usual "Unable to remove exercise" message, and the row may already be gone on the next refresh. A malformed edit ID returns `VALIDATION_ERROR` 400 and a reused one returns `EDIT_ID_REUSED` 409. Neither removes anything |
-| Replace exercise | API | `POST /replace_exercise` — **see the three-outcome table above** |
+| Replace exercise | API | `POST /replace_exercise` — **see the three-outcome table above**. Candidates share the current exercise's primary muscle and equipment in any known spelling, so `glutes` with `dumbbell` can replace Gluteus Maximus with Dumbbells. The muscle itself must match, never only its group: Lower Back is not replaced by Erector Spinae. Text the vocabulary does not know matches identical text only. The current exercise and the routine's other exercises are never offered |
 | Link superset | API | Select two exercises in the list, then choose Link as Superset. `POST /api/superset/link` requires exactly two ids. The linked exercises each show the same neutral Superset badge and side rail |
 | Unlink superset | API | `POST /api/superset/unlink` |
 | Execution style | API | `GET /api/execution_style_options`, then `POST /api/execution_style` |
@@ -1104,7 +1112,8 @@ stop conversion without changing the database.
 
 Startup also repairs the October volume table on fully initialized databases after verifying a
 backup. Deleting a volume plan then removes only that plan and its own muscle targets.
-Upgraded catalogs retain older labels, so some exercises may miss current filters until #966.
+Upgraded catalogs retain older labels. Known spellings resolve when read. A label the vocabulary
+does not know is offered and matched exactly as stored.
 
 ### Quarantined-database notice
 

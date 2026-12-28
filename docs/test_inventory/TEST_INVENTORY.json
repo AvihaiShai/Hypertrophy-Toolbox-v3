@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 1115
+      "tests": 1116
     },
     "specs": [
       {
@@ -249,14 +249,14 @@
       {
         "in_required_functional_set": true,
         "spec": "workout-plan.spec.ts",
-        "tests": 194
+        "tests": 195
       }
     ],
     "total_spec_files": 36,
-    "total_tests": 1427
+    "total_tests": 1428
   },
   "pytest": {
-    "collected_deterministic": 8138,
+    "collected_deterministic": 8218,
     "deterministic_files": 211,
     "environment_dependent_files": [
       {
@@ -523,7 +523,7 @@
       },
       {
         "file": "tests/test_exercise_labels.py",
-        "tests": 71
+        "tests": 73
       },
       {
         "file": "tests/test_exercise_manager.py",
@@ -547,7 +547,7 @@
       },
       {
         "file": "tests/test_exports.py",
-        "tests": 107
+        "tests": 145
       },
       {
         "file": "tests/test_fatigue.py",
@@ -583,7 +583,7 @@
       },
       {
         "file": "tests/test_filter_predicates.py",
-        "tests": 46
+        "tests": 51
       },
       {
         "file": "tests/test_filter_registry.py",
@@ -591,7 +591,7 @@
       },
       {
         "file": "tests/test_filter_values.py",
-        "tests": 10
+        "tests": 38
       },
       {
         "file": "tests/test_frame_routes_runner.py",
@@ -871,7 +871,7 @@
       },
       {
         "file": "tests/test_replace_exercise.py",
-        "tests": 20
+        "tests": 27
       },
       {
         "file": "tests/test_reset_generation.py",

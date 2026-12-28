@@ -1,25 +1,78 @@
 """Characterization tests for the two extracted filter-value contracts."""
 
+import pytest
+
+import utils.config
 from routes import workout_plan as workout_plan_route
-from utils.constants import MECHANIC
 from utils import filter_values
 from utils.filter_values import catalog_option_kind, fetch_filter_values
+
+SEED_OPTIONS = {
+    "force": {"Hold": 227, "Pull": 670, "Push": 906},
+    "mechanic": {"Compound": 956, "Hold": 42, "Isolation": 885},
+    "utility": {
+        "Auxiliary": 140, "Basic": 140, "Conditioning": 46, "Mobility/Recovery": 345, "Strength": 1210,
+    },
+    "difficulty": {"Advanced": 216, "Beginner": 1165, "Intermediate": 500},
+}
 
 
 class TestWorkoutPlanFilterValues:
     def test_invalid_column_keeps_forgiving_empty_list_contract(self, app):
         assert fetch_filter_values("not_a_column") == []
 
-    def test_enum_values_come_from_canonical_constants(self, app):
-        assert fetch_filter_values("mechanic") == sorted(set(MECHANIC.values()))
+    @pytest.mark.parametrize("field", SEED_OPTIONS)
+    def test_seed_options_are_every_stored_value(self, catalog_db_path, monkeypatch, field):
+        monkeypatch.setattr(utils.config, "DB_FILE", catalog_db_path)
+        assert fetch_filter_values(field) == list(SEED_OPTIONS[field])
 
-    def test_enum_results_are_fresh(self, app):
+    @pytest.mark.parametrize(("field", "option", "count"), [
+        (field, option, count) for field, options in SEED_OPTIONS.items() for option, count in options.items()
+    ])
+    def test_each_seed_option_finds_its_exercises(
+        self, client, catalog_db_path, monkeypatch, field, option, count
+    ):
+        monkeypatch.setattr(utils.config, "DB_FILE", catalog_db_path)
+        response = client.post("/filter_exercises", json={field.title(): option})
+        assert response.status_code == 200
+        assert len(response.get_json()["data"]) == count
+
+    def test_results_are_fresh(self, app, exercise_factory):
+        exercise_factory("Press", mechanic="Compound")
         first = fetch_filter_values("mechanic")
         first.append("Mutated")
 
-        assert "Mutated" not in fetch_filter_values("mechanic")
+        assert fetch_filter_values("mechanic") == ["Compound"]
 
-    def test_force_values_are_title_cased_and_deduplicated(
+    @pytest.mark.parametrize(("field", "stored", "expected"), [
+        ("difficulty", ["BEGINNER", " beginner ", "novice", "Novice"], ["Beginner"]),
+        ("utility", ["basic", "Basic"], ["Basic"]),
+        ("utility", ["Strength", "strength", "Basic", "basic or auxiliary"],
+         ["Basic", "Strength", "basic or auxiliary", "strength"]),
+        ("mechanic", ["Hold", "isolated", "isolation"], ["Hold", "Isolation", "isolated"]),
+        ("force", ["pull & push", "pull"], ["Pull", "pull & push"]),
+        ("force", [" Strength ", "Strength"], [" Strength ", "Strength"]),
+    ])
+    def test_only_approved_spellings_merge(self, app, exercise_factory, field, stored, expected):
+        for index, value in enumerate([*stored, None, "", "  ", "\t"]):
+            exercise_factory(f"Exercise {index}", **{field: value})
+        assert fetch_filter_values(field) == expected
+
+    @pytest.mark.parametrize("field", SEED_OPTIONS)
+    def test_only_unclean_unknown_values_use_the_raw_option(self, field):
+        for value in (SEED_OPTIONS[field].keys() | {"Strength", "Mobility/Recovery", "pull & push"}):
+            assert catalog_option_kind(field, value) == ""
+        for value in (" Strength ", "Strength\n", "Str\x00ength"):
+            assert catalog_option_kind(field, value) == "raw"
+
+    def test_page_renders_clean_and_padded_unknown_values(self, client, exercise_factory):
+        exercise_factory("Clean", utility="Strength")
+        exercise_factory("Padded", utility=" Strength ")
+        page = client.get("/workout_plan").get_data(as_text=True)
+        assert '<option value="Strength">Strength</option>' in page
+        assert """<option value='" Strength "' data-catalog="raw">""" in page
+
+    def test_force_case_and_padding_variants_merge(
         self, app, exercise_factory
     ):
         exercise_factory("Lower Push", force="push")

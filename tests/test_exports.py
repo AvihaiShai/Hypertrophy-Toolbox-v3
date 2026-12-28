@@ -18,6 +18,7 @@ from concurrent.futures import Future
 from datetime import datetime, timedelta, timezone
 from functools import partial
 from io import BytesIO
+from pathlib import Path
 from threading import Event, Thread, current_thread
 from unittest.mock import Mock
 from openpyxl import load_workbook
@@ -34,7 +35,12 @@ from utils.export_utils import (
     create_excel_workbook,
     _remove_temp_file_with_retry,
 )
-from utils.export_service import build_export_query
+from utils.export_service import (
+    WORKOUT_PLAN_COLUMNS,
+    build_export_query,
+    reorder_and_rename_columns,
+    transform_muscle_value,
+)
 from utils.fatigue import reporting_day
 from utils.logger import get_logger
 
@@ -460,7 +466,7 @@ class TestIsolatedMuscleSheet:
             if mapped:
                 headers, values = list(workbook["Isolated Muscles"].values)
                 row = dict(zip(headers, values))
-                assert row["isolated_muscle"] == "upper-pectoralis"
+                assert row["isolated_muscle"] == "Upper Pectoralis"
                 assert row["total_sets"] == 2
         finally:
             workbook.close()
@@ -1061,6 +1067,8 @@ class TestExportsEndpoints:
 def _reporting_workbook(client, export_type):
     if export_type == "standard":
         response = client.get("/export_to_excel")
+    elif export_type in ("simple", "advanced"):
+        response = client.get(f"/export_to_excel?view_mode={export_type}")
     else:
         response = client.post("/export_large_dataset", json={"type": export_type})
     assert response.status_code == 200
@@ -1170,6 +1178,138 @@ def test_session_summary_and_excel_use_the_same_host_zone(client, log_export_tim
                 assert workbook["Session Summary"]["A2"].value == "2026-11-30"
     finally:
         tzset()
+
+
+@pytest.mark.parametrize(("stored", "simple", "scientific"), [
+    ("chest", "Chest", "Upper / Lower Pectoralis"),
+    ("Chest", "Chest", "Upper / Lower Pectoralis"),
+    (" Chest ", "Chest", "Upper / Lower Pectoralis"),
+    ("quads", "Quads", "Rectus Femoris / Outer Quadricep"),
+    ("glutes", "Glutes", "Gluteus Maximus"),
+    ("Glutes", "Glutes", "Gluteus Maximus"),
+    ("Erectors", "Lower Back", "Erector Spinae"),
+    ("back", "Back", "Back"),
+    ("Serratus", "Serratus", "Serratus"),
+    (" Mystery Role ", " Mystery Role ", " Mystery Role "),
+    (" \t ", " \t ", " \t "),
+    ("", "", ""),
+    (None, None, None),
+])
+def test_role_text_follows_the_view_and_keeps_unknown_text(stored, simple, scientific):
+    assert (transform_muscle_value(stored, "simple"), transform_muscle_value(stored, "advanced")) == (
+        simple, scientific,
+    )
+
+
+def test_role_text_matches_every_approved_view():
+    rows = json.loads((Path(__file__).parent / "fixtures/exercise_role_views.json").read_text(encoding="utf-8"))
+    actual = [
+        [role, transform_muscle_value(role, "simple"), transform_muscle_value(role, "advanced")]
+        for role, *_ in rows
+    ]
+    assert actual == [[role, simple, scientific] for role, _, simple, scientific in rows]
+
+
+@pytest.mark.parametrize("view_mode", ["simple", "advanced"])
+@pytest.mark.parametrize(("stored", "expected"), [
+    ("Upper Pectoralis; lats, middle-traps; Mystery Muscle",
+     "Upper Pectoralis; Latissimus Dorsi, Middle Trapezius; Mystery Muscle"),
+    ("Traps (mid-back)", "Middle Trapezius"),
+    ("Rear Delts", "Posterior Deltoid"),
+    ("Tfl", "TFL"),
+    ("  tfl ;;mystery-token,  lowerback  ;", "  TFL ;;mystery-token,  Lower Back  ;"),
+    (" \t ", " \t "),
+    ("", ""),
+    (None, None),
+])
+def test_detail_list_uses_readable_names_and_keeps_its_layout(stored, expected, view_mode):
+    header = WORKOUT_PLAN_COLUMNS[view_mode]["advanced_isolated_muscles"]
+    row = {"advanced_isolated_muscles": stored}
+    assert reorder_and_rename_columns([row], WORKOUT_PLAN_COLUMNS, view_mode) == [{header: expected}]
+
+
+@pytest.fixture
+def mixed_spelling_export(clean_db, exercise_factory, workout_plan_factory, workout_log_factory):
+    for name, roles, details in (
+        ("Mixed press", ("chest", " Gluteus Maximus ", "Erectors"),
+         "Upper Pectoralis; lats, middle-traps; Mystery Muscle"),
+        ("Mystery press", ("Mystery Role", None, "back"), None),
+    ):
+        exercise_factory(name, primary_muscle_group=roles[0], secondary_muscle_group=roles[1],
+                         tertiary_muscle_group=roles[2])
+        clean_db.execute_query(
+            "UPDATE exercises SET advanced_isolated_muscles = ? WHERE exercise_name = ?", (details, name),
+        )
+        workout_log_factory(workout_plan_factory(name, sets=2), exercise=name)
+    for token in ("upper-pectoralis", "lowerback", "mystery-token"):
+        clean_db.execute_query(
+            "INSERT INTO exercise_isolated_muscles (exercise_name, muscle) VALUES (?, ?)", ("Mixed press", token),
+        )
+
+
+@pytest.mark.parametrize(("view_mode", "mixed_roles"), [
+    ("simple", ("Chest", "Glutes", "Lower Back")),
+    ("advanced", ("Upper / Lower Pectoralis", "Gluteus Maximus", "Erector Spinae")),
+])
+def test_workbook_muscle_cells_follow_the_view(client, mixed_spelling_export, view_mode, mixed_roles):
+    workbook = _reporting_workbook(client, view_mode)
+    sheets = {name: list(workbook[name].values) for name in ("Workout Plan", "Session Summary", "Isolated Muscles")}
+    assert list(sheets["Workout Plan"][0]) == TestExecutionFieldExport.EXISTING_HEADERS[view_mode] + [
+        "Time Cap (sec)", "EMOM Interval (sec)", "EMOM Rounds",
+    ]
+    assert sheets["Session Summary"][0] == (
+        "session_date", "routine", "exercise", "primary_muscle_group", "secondary_muscle_group",
+        "tertiary_muscle_group", "advanced_isolated_muscles", "planned_sets", "planned_min_reps",
+        "planned_max_reps", "planned_weight (kg)", "planned_rir", "planned_rpe", "scored_weight (kg)",
+        "scored_max_reps", "scored_rir", "scored_rpe",
+    )
+    assert sheets["Isolated Muscles"][0] == (
+        "isolated_muscle", "exercise_count", "total_sets", "total_reps", "total_volume (kg·reps)",
+    )
+
+    cells = {
+        "Mixed press": (*mixed_roles, "Upper Pectoralis; Latissimus Dorsi, Middle Trapezius; Mystery Muscle"),
+        "Mystery press": ("Mystery Role", None, "Back", None),
+    }
+    assert {
+        "plan": {row[1]: row[2:6] for row in sheets["Workout Plan"][1:]},
+        "session": {row[2]: row[3:7] for row in sheets["Session Summary"][1:]},
+        "stats": sheets["Isolated Muscles"][1:],
+    } == {
+        "plan": cells,
+        "session": cells,
+        "stats": [(name, 1, 2, 14, 700) for name in ("Lower Back", "mystery-token", "Upper Pectoralis")],
+    }
+
+
+@pytest.mark.parametrize("export_type", ["all", "session_summary"])
+def test_streamed_session_roles_use_preferred_names(client, mixed_spelling_export, export_type):
+    headers, *rows = _reporting_workbook(client, export_type)["Session Summary"].values
+    assert headers == (
+        "session_date", "routine", "exercise", "primary_muscle_group", "secondary_muscle_group",
+        "planned_sets", "planned_min_reps", "planned_max_reps", "planned_weight (kg)",
+        "scored_weight (kg)", "scored_max_reps",
+    )
+    assert {row[2]: row[3:5] for row in rows} == {
+        "Mixed press": ("Chest", "Gluteus Maximus"), "Mystery press": ("Mystery Role", None),
+    }
+
+
+@pytest.mark.parametrize("export_type", ["simple", "advanced", "all"])
+def test_exports_have_no_equipment_column_or_internal_keys(client, mixed_spelling_export, export_type):
+    for sheet in _reporting_workbook(client, export_type):
+        headers, *rows = sheet.values
+        assert rows and not any("equipment" in str(header).casefold() for header in headers)
+        assert not [cell for row in rows for cell in row if re.search("muscle/|isolated/", str(cell))]
+
+
+def test_weekly_sheet_does_not_depend_on_the_view(client, mixed_spelling_export):
+    simple, advanced = (
+        list(_reporting_workbook(client, view)["Weekly Summary"].values) for view in ("simple", "advanced")
+    )
+    assert simple == advanced
+    # Totals keep the calculation's own names, such as Lower Back for Erectors.
+    assert {str(row[0]) for row in simple[1:]} == {"Chest", "Gluteus Maximus", "Lower Back", "Mystery Role", "Back"}
 
 
 class TestExportMemorySafety:
