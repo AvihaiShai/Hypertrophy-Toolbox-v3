@@ -1,6 +1,8 @@
 // Custom Bootstrap Build - Only Components We Actually Use
 // This reduces the CSS bundle size by ~50-70%
 
+@use "bootstrap-sass-compat" as *;
+
 // 1. Required Core
 @import "bootstrap/scss/functions";
 @import "bootstrap/scss/variables";
