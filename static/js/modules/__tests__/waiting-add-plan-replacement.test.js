@@ -282,6 +282,21 @@ it('refreshes the list, volume and review once and repeats a hidden finished war
     expect(reads()).toHaveLength(1);
 });
 
+it('keeps the not-added sentence in the finished warning while the tab stays visible', async () => {
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    const { estimate } = addWhileEstimateIsHeld();
+    const tab = otherTab();
+    tab.send('started');
+    expect(showToast).toHaveBeenCalledExactlyOnceWith('warning', NOT_ADDED + 'Clear Plan started in another tab.');
+    estimate.resolve({ data: CURL });
+    await flush();
+    expect(posts()).toEqual([]);
+    tab.send('finished');
+    expect(showToast).toHaveBeenCalledTimes(2);
+    expect(showToast).toHaveBeenLastCalledWith('warning',
+        NOT_ADDED + 'Clear Plan finished in another tab. The list is reloading.');
+});
+
 it.each([true, false])('ends a waiting Add at once and repeats the warning on return (finished %s)', async finished => {
     const { estimate } = addWhileEstimateIsHeld();
     const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);

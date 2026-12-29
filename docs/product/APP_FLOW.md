@@ -525,10 +525,12 @@ working without a page reload. Ordinary row edits send no notice.
   without sending an edit. An open editor on a surviving row keeps its draft.
 - A background tab shows the latest warning again when it becomes visible.
 
-**Late Add limit.** An Add already on its way can still save one extra row. So can
-an Add from a tab that missed the notice, for example a frozen tab, a different
-browser or a page using `127.0.0.1` instead of `localhost`. The row is visible and
-can be removed.
+**Late Add limit.** An Add already on its way can still save one extra row.
+If you click Add in another tab after it receives “started” but before it receives
+“finished”, the refresh does not cancel that new Add, even if it is still waiting
+for suggested values. A tab that misses the notice can also add a row. This can
+happen in a frozen tab, a different browser or a page using `127.0.0.1` instead
+of `localhost`. You can remove the extra row from the plan.
 
 ---
 

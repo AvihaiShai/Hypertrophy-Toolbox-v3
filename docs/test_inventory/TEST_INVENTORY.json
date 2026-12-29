@@ -3013,6 +3013,10 @@
       },
       {
         "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
+        "name": "keeps the not-added sentence in the finished warning while the tab stays visible"
+      },
+      {
+        "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
         "name": "leaves a waiting Add alone when the Starter Plan form is refused and nothing is sent"
       },
       {
@@ -5087,7 +5091,7 @@
         "file": "static/js/modules/__tests__/volume-splitter.test.js"
       },
       {
-        "cases": 20,
+        "cases": 21,
         "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js"
       },
       {
@@ -5131,7 +5135,7 @@
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 967,
+    "total_cases": 968,
     "total_files": 35
   }
 }
