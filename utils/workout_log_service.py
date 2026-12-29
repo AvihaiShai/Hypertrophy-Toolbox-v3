@@ -150,7 +150,12 @@ def delete_log_entry(log_id: Any) -> None:
             )
 
         query = "DELETE FROM workout_log WHERE id = ?"
-        db.execute_query(query, (log_id,))
+        # A plan replacement can remove the entry after the lookup. Recomputing
+        # from surviving scores would undo a manual calibration reset (#1100).
+        if not db.execute_query(query, (log_id,)):
+            raise WorkoutLogServiceError(
+                "NOT_FOUND", f"Workout log entry with ID {log_id} not found", 404
+            )
 
         # Recompute against the remaining logs; clears the calibration row
         # when the deleted set was the last usable one (invalidate-on-delete).

@@ -2556,6 +2556,47 @@ class TestPlanReplacedUnderAnOpenPage:
         with DatabaseHandler() as db:
             assert db.fetch_all("SELECT * FROM learned_strength_calibrations") == learned[0]
 
+    @pytest.mark.parametrize(
+        "plan, keeps_other_log",
+        [("restore", False), ("clear", False), ("starter", True)],
+        indirect=["plan"],
+    )
+    def test_replacement_between_log_delete_lookup_and_write_preserves_reset(
+        self, client, plan, keeps_other_log, log_id, monkeypatch, clean_db,
+        workout_plan_factory, workout_log_factory,
+    ):
+        """A missed delete must not learn again from a score the Starter Plan kept."""
+        from utils.strength_calibration import (
+            reset_calibration_for_exercise,
+            update_calibration_for_exercise,
+        )
+
+        exercise = "Old Press"
+        other = workout_plan_factory(exercise_name=exercise, routine="Kept Routine")
+        other_log = workout_log_factory(plan_id=other, routine="Kept Routine", exercise=exercise)
+        assert update_calibration_for_exercise(exercise, db=clean_db)
+        reset_calibration_for_exercise(exercise, db=clean_db)
+
+        learned = "SELECT * FROM learned_strength_calibrations"
+        assert clean_db.fetch_all(learned) == []
+        other_score = clean_db.fetch_one("SELECT * FROM workout_log WHERE id = ?", (other_log,))
+        assert other_score is not None
+        remaining = [other_score] if keeps_other_log else []
+
+        def replace():
+            self._replace(plan)
+            assert self._logs() == remaining
+            assert clean_db.fetch_all(learned) == []
+
+        waiting = _before_statement(monkeypatch, "DELETE FROM workout_log WHERE id = ?", replace)
+
+        response = client.post("/delete_workout_log", json={"id": log_id})
+
+        assert not waiting, "The request never reached its delete"
+        self._assert_not_found(response)
+        assert self._logs() == remaining
+        assert clean_db.fetch_all(learned) == []
+
     @pytest.mark.parametrize("edit", [*RACED_LOG_EDITS, "delete"])
     def test_every_log_edit_of_a_removed_entry_is_refused(self, client, plan, log_id, edit):
         """These already answered 404 before #1100. They must keep doing so."""
