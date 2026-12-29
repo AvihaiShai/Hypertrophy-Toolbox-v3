@@ -23,7 +23,7 @@ from utils.plan_edit_receipts import (
     is_valid_edit_id,
     plan_edit_receipts,
 )
-from utils.filter_values import catalog_option_kind, fetch_filter_values
+from utils.filter_values import catalog_option_kind, catalog_options, fetch_filter_values
 from utils.plan_generator import GENERATOR_ROUTINE_PROGRAMS, generate_starter_plan
 from utils import schema_registry
 from utils.volume_progress import get_volume_progress
@@ -666,9 +666,9 @@ def get_generator_options():
         # Get available equipment from database
         with DatabaseHandler() as db:
             equipment_rows = db.fetch_all(
-                "SELECT DISTINCT equipment FROM exercises WHERE equipment IS NOT NULL ORDER BY equipment"
+                "SELECT DISTINCT equipment FROM exercises WHERE equipment IS NOT NULL"
             )
-            available_equipment = [row['equipment'] for row in equipment_rows if row.get('equipment')]
+            available_equipment = catalog_options("equipment", (row["equipment"] for row in equipment_rows))
             
             # Get available muscle groups for priority selection
             muscle_rows = db.fetch_all(
@@ -690,7 +690,7 @@ def get_generator_options():
             "experience_levels": ["novice", "intermediate", "advanced"],
             "goals": ["hypertrophy", "strength", "general"],
             "available_equipment": available_equipment,
-            "home_equipment": ["Bodyweight", "Dumbbells", "Band", "Kettlebells", "Trx"],
+            "home_equipment": ["Bodyweight", "Dumbbells", "Band", "Kettlebells", "TRX"],
             "gym_equipment": available_equipment,
             "volume_scale": {
                 "min": 0.5,

@@ -1,5 +1,7 @@
 """Filter-value query contract used to render workout-plan filters."""
 
+from collections.abc import Iterable
+
 from utils.exercise_labels import (
     ATTRIBUTE_VOCABULARIES, DETAIL_GROUP, FILTER_VOCABULARIES, GROUPS, ROLE_FIELDS, ROLE_GROUP,
 )
@@ -12,6 +14,17 @@ from utils.logger import get_logger
 
 
 logger = get_logger()
+
+
+def catalog_options(field: str, values: Iterable[object]) -> list[str]:
+    """Offer each known label once, retaining exact custom strings in both pickers."""
+    vocabulary = FILTER_VOCABULARIES[field]
+    # Whitespace-only strings remain selectable except for the four attribute filters.
+    return sorted({
+        vocabulary.display(value) or value
+        for value in values if isinstance(value, str) and value
+        and (value.strip() or field not in ATTRIBUTE_VOCABULARIES)
+    })
 
 
 def fetch_filter_values(column: str) -> list:
@@ -32,20 +45,12 @@ def fetch_filter_values(column: str) -> list:
     try:
         with DatabaseHandler() as db:
             if safe_column in FILTER_VOCABULARIES:
-                vocabulary = FILTER_VOCABULARIES[safe_column]
                 rows = db.fetch_all(
                     "SELECT DISTINCT muscle AS value FROM exercise_isolated_muscles"
                     if safe_column == "advanced_isolated_muscles" else
                     f"SELECT DISTINCT {safe_column} AS value FROM exercises"
                 )
-                # Whitespace-only strings are blank for calculations but still
-                # selectable as exact stored values in the catalog. Force, Mechanic,
-                # Utility and Difficulty offer no blank option.
-                return sorted({
-                    vocabulary.display(value) or value
-                    for row in rows if isinstance(value := row["value"], str) and value
-                    and (value.strip() or safe_column not in ATTRIBUTE_VOCABULARIES)
-                })
+                return catalog_options(safe_column, (row["value"] for row in rows))
 
             rows = db.fetch_all(
                 f"SELECT DISTINCT {safe_column} AS value FROM exercises "

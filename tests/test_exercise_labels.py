@@ -561,7 +561,16 @@ def test_calculation_labels_match_410cf9a9(catalog_db_path):
         actual[domain] = indexed
 
     fixture = Path(__file__).parent / "fixtures/exercise_calculation_labels.json"
-    assert actual == json.loads(fixture.read_text(encoding="utf-8"))
+    # Keep the original index frozen. Only these new spellings can join existing identities.
+    expected = json.loads(fixture.read_text(encoding="utf-8"))
+    for domain, identity, spelling in (
+        ("role", "Lower Back", "erector spinae"),
+        ("equipment", "Bosu_Ball", "bosu ball"),
+        ("equipment", "Medicine_Ball", "medicine ball"),
+        ("detail", "traps-middle", "middle-trapezius"),
+    ):
+        expected[domain][identity] = sorted([*expected[domain][identity], spelling])
+    assert actual == expected
 
 
 def test_page_vocabulary_matches_the_approved_views(client):

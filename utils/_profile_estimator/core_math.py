@@ -14,6 +14,7 @@ from __future__ import annotations
 import math
 from typing import Any, Optional
 
+from utils.exercise_labels import EQUIPMENT
 from utils.lift_matching import base_exercise_name, exercise_name_tokens, is_exact_name_equipment
 from utils.measurement_units import KG_PER_LB
 from utils.normalization import normalize_equipment, normalize_muscle
@@ -95,7 +96,8 @@ def epley_1rm(weight: float, reps: int) -> float:
 
 
 def imperial_load_grid(eq: Optional[str], tier: str, pounds: float) -> tuple[float, float]:
-    """Increment and minimum in pounds for normalized equipment."""
+    """Increment and minimum in pounds for a catalog spelling or calculation key."""
+    eq = EQUIPMENT.display(eq)
     step = 2.5
     if eq in {"Machine", "Machines", "Cables"} or (eq == "Dumbbells" and pounds > 25):
         step = 5.0

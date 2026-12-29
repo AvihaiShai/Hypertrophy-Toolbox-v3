@@ -1047,8 +1047,7 @@ def generated_plan_coverage(
 
 def older_catalog_drift(e2e: Mapping[str, Mapping[str, Any]], mappings: Any) -> dict[str, Any]:
     """Shipped exact entries and family members that match no stored fingerprint on the E2E-fixture catalog."""
-    from utils.routine_review import row_fingerprint_values
-    from utils.routine_review_mappings import FINGERPRINT_FIELDS as FIELDS
+    from utils.routine_review import differing_fingerprint_fields, row_fingerprint_values
 
     holders = [(name, entry.fingerprints) for name, entry in mappings.exact.items()]
     holders += [(name, fingerprints) for family in mappings.families for name, fingerprints in family.members.items()]
@@ -1061,14 +1060,10 @@ def older_catalog_drift(e2e: Mapping[str, Mapping[str, Any]], mappings: Any) -> 
             absent += 1
             continue
         values = row_fingerprint_values(row)
-        if any(values == fingerprint.values() for fingerprint in fingerprints):
-            continue
-        unmatched += 1
-
-        def differing(fingerprint: Any) -> list[str]:
-            return [field for field, a, b in zip(FIELDS, values, fingerprint.values()) if a != b]
-
-        fields.update(differing(min(fingerprints, key=lambda fingerprint: len(differing(fingerprint)))))
+        closest = min((differing_fingerprint_fields(values, fp) for fp in fingerprints), key=len)
+        if closest:
+            unmatched += 1
+            fields.update(closest)
     return {"holders": len(holders), "unmatched": unmatched, "absent": absent, "fields": dict(fields)}
 
 

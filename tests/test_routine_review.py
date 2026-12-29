@@ -828,3 +828,38 @@ def test_review_imports_no_existing_calculation():
 
     assert imported, "no import statement found; the check would be vacuous"
     assert sorted(set(imported) & FORBIDDEN_CALCULATION_IMPORTS) == []
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_review_and_drift_match_catalog_aliases_but_never_a_broader_role(reverse):
+    from scripts.evaluate_routine_review import older_catalog_drift
+
+    old = {**PULL, "tertiary_muscle_group": "Erectors", "equipment": "Smith_Machine",
+           "mechanic": "compound", "utility": "basic"}
+    new = {**PULL, "tertiary_muscle_group": "Erector Spinae", "equipment": "Smith Machine",
+           "mechanic": "Compound", "utility": "Basic"}
+    stored, current = (new, old) if reverse else (old, new)
+    name = "Synthetic Smith Row"
+    mappings = _mappings(_entry(name, _ROW_ENTRY.roles, fields=stored))
+    row = _row(name, {**current, "equipment": f" {current['equipment']} "})
+    assert review_rows([row], scope=None, mappings=mappings)["exercises"][0]["status"] == "credited"
+    assert older_catalog_drift({name: row}, mappings)["unmatched"] == 0
+    row["tertiary_muscle_group"] = "Lower Back"
+    result = review_rows([row], scope=None, mappings=mappings)["exercises"][0]
+    assert (result["status"], result["mismatch_fields"]) == ("not_counted", ["tertiary"])
+    assert older_catalog_drift({name: row}, mappings)["fields"] == {"tertiary": 1}
+
+
+def test_shipped_fingerprint_variants_remain_distinct():
+    from itertools import combinations
+
+    from utils.routine_review import differing_fingerprint_fields
+
+    by_name = {name: list(entry.fingerprints) for name, entry in SHIPPED_MAPPINGS.exact.items()}
+    for family in SHIPPED_MAPPINGS.families:
+        for name, fingerprints in family.members.items():
+            by_name.setdefault(name, []).extend(fingerprints)
+    for name, fingerprints in by_name.items():
+        for a, b in combinations(fingerprints, 2):
+            if a.values() != b.values():
+                assert differing_fingerprint_fields(a.values(), b), name
