@@ -75,6 +75,8 @@ as follows:
 from __future__ import annotations
 
 import copy
+import dataclasses
+import hashlib
 import json
 import re
 import shutil
@@ -976,7 +978,8 @@ def test_the_first_run_against_the_frozen_labels_keeps_its_eight_errors(
 ):
     assert judged_labels["label_changes"], "the owner's label corrections are not recorded"
 
-    result, _reviewed_rows = _scored(frozen_labels["exercises"], first_run_mappings, reference_rows)
+    original = evaluate.historical_rows(reference_rows)
+    result, _reviewed_rows = _scored(frozen_labels["exercises"], first_run_mappings, original)
 
     assert _errors(result) == sorted(FIRST_RUN_ERRORS)
 
@@ -984,7 +987,8 @@ def test_the_first_run_against_the_frozen_labels_keeps_its_eight_errors(
 def test_the_label_corrections_remove_only_the_two_corrected_first_run_errors(
     corrected_labels, first_run_mappings, reference_rows
 ):
-    result, _reviewed_rows = _scored(corrected_labels["exercises"], first_run_mappings, reference_rows)
+    original = evaluate.historical_rows(reference_rows)
+    result, _reviewed_rows = _scored(corrected_labels["exercises"], first_run_mappings, original)
 
     assert _errors(result) == sorted(error for error in FIRST_RUN_ERRORS if error[:2] not in CORRECTED_PAIRS)
 
@@ -1110,7 +1114,7 @@ def test_every_change_since_the_first_run_has_a_public_basis(
 ):
     register = load_fixture("pass_register.json")
     labels = frozen_labels["exercises"]
-    first_result, reviewed = _scored(labels, first_run_mappings, reference_rows)
+    first_result, reviewed = _scored(labels, first_run_mappings, evaluate.historical_rows(reference_rows))
     answers = {name: item["roles"] for name, item in reviewed.items()}
     errors = {item["exercise"] for item in first_result["errors"]}
     failed: set[str] = set()
@@ -1140,3 +1144,47 @@ def test_every_change_since_the_first_run_has_a_public_basis(
     )
 
     assert sorted(name for name, kind in kinds.items() if kind is None) == []
+
+    assert {name for name, kind in kinds.items() if kind == "e"} == {
+        "Bench Press", "Dumbbell Press", "Incline Dumbbell Press", "Barbell Curl",
+    }
+    assert all(kinds[name] == "d" for name in FIRST_RUN_FAILED_STAPLES)
+
+
+def test_fingerprint_basis_refuses_other_changes(first_run_mappings):
+    original = first_run_mappings.exact["Bench Press"]
+    updated = SHIPPED_MAPPINGS.exact["Bench Press"]
+    first = _container(original)
+    assert _classify(first, _container(updated)) == {"Bench Press": "e"}
+    for change in (
+        {"roles": {**updated.roles, "Chest": "indirect"}},
+        {"roles": {**updated.roles, "Triceps": "zero"}},
+        {"source": "different review"},
+        {"remaining": "unknown"},
+        {"fingerprints": updated.fingerprints[:1]},
+    ):
+        edited = dataclasses.replace(updated, **change)
+        assert _classify(first, _container(edited)) == {"Bench Press": None}
+    for name in set(SHIPPED_MAPPINGS.exact) - {
+        "Bench Press", "Dumbbell Press", "Incline Dumbbell Press", "Barbell Curl",
+    }:
+        before = _container(dataclasses.replace(original, name=name))
+        after = _container(dataclasses.replace(updated, name=name))
+        assert _classify(before, after) == {name: None}
+
+
+def test_frozen_evidence_matches_5743e74b():
+    # Pin repository bytes, accounting for Git's Windows checkout line endings.
+    expected = {
+        "judged_set.json": "69adbac4a22a0d130ce6faf74e8fcb1a907c1538b2c42253ddd196e9378b7d3d",
+        "judged_labels.json": "81af0c3f2ec3736bbe06e65188a46bdc7630b0d3cade01dfeee0e2d67d34f2ce",
+        "first_run_mappings.json": "6888f00054e2019f26406c13e3af7341e145a83d0900b11fbcf18457acb34758",
+        "pass_register.json": "fa04c74209a5916596601b71ba36db10c078aff1e8f671334bfced8a7e10f1cf",
+    }
+    for name, digest in expected.items():
+        assert hashlib.sha256((FIXTURES / name).read_bytes().replace(b"\r\n", b"\n")).hexdigest() == digest
+    section = evaluate.first_run_section(REPORT.read_bytes())
+    assert section is not None
+    assert hashlib.sha256(section.replace(b"\r\n", b"\n")).hexdigest() == (
+        "91e68ef1932907b51eb5c9ed82b446bf90d321c1a4175e00ad38ab170abdf59d"
+    )

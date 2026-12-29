@@ -2,6 +2,13 @@
 
 All notable changes to Hypertrophy Toolbox v3.
 
+## Unreleased - 2026-12-29
+
+### Exercise catalog
+
+- [#1083](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/1083) repairs 18 exercises on new installations. Corrected muscle assignments can change summaries, volume progress and fatigue. Equipment and difficulty affect exercise selection, and profile-based starting weights can change. Hip Abductors and TFL disappear from the exercise filter when no exercise matches.
+- Existing installations with a recognized predecessor normally receive only the 11 corrected movement subpatterns. Other repairs await #1072 PR 2. Plans and logs stay intact. Routine Review preserves the reviewed credits whether the catalog refresh runs or is skipped.
+
 ## Unreleased - 2026-12-07
 
 ### Retired documentation

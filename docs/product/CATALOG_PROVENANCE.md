@@ -335,7 +335,7 @@ them as personal data and follow the repository's
 One line for each change to catalog values made after this record: the date, the issue, the
 columns and the number of rows. The new seed hash goes on the same line.
 
-- None yet.
+- 2026-12-29 · [#1083](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/1083) · [18 exercises, 70 cells](../../tests/fixtures/catalog_repairs_1083.json) across primary, secondary, tertiary and detailed muscles, utility, grips, stabilizers, synergists, force, equipment, mechanic, difficulty and movement subpattern. Three isolated-muscle pairs removed and two added. Seed SHA-256 `b47c812b3db52975fea0296220912e5c704d549cf9380f545ca53d1c8b3f693d`.
 
 [c-first]: https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/commit/a578b8cc613b279b7079f5a3a330dc647c4e9144
 [c-nov1]: https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/commit/1c36376cb4f442272da9a0f1efe0119e26e1f88c

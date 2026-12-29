@@ -5,9 +5,9 @@ Written by `scripts/evaluate_routine_review.py evaluate`; do not edit by hand.
 ## Inputs
 
 - Labels: labels_sha256 `db4ce68d58c7233be4f2aede6cf63a56b63d72fcba7b9055c54358257ab8a4a2`, frozen on #871.
-- mapping_version: `a24d21962fad` (the mappings this run reviewed with).
+- mapping_version: `dcbec6e92bab` (the mappings this run reviewed with).
 - Blind mapping: commit `097ff04c7f3cc7ead4a4e28bcebbf9805c5beda8`, blind_mapping_version `7734a4e2f90c`.
-- Seed catalog: `data/catalog.seed.db`, sha256 `50d4597086c45a4520616a9a61446b0d5de39fdee63cd1b43976c420437d188d`.
+- Seed catalog: `data/catalog.seed.db`, sha256 `b47c812b3db52975fea0296220912e5c704d549cf9380f545ca53d1c8b3f693d`.
 - Generated plans: environment {gym, home} x training days {1-5} x experience {novice, intermediate, advanced} x goal {hypertrophy, strength, general}, each with random.seed(s) for s in {0, 1, 2}: 270 plans.
 
 ## First run
@@ -197,6 +197,7 @@ Staples that fail the completeness check (criterion 23): none.
 | Barbell 45 degrees Hyperextension | registered pass on bucket hinge |
 | Barbell Bent Over Row | registered pass on bucket horizontal_pull |
 | Barbell Close Grip Bench Press | registered pass on bucket horizontal_push |
+| Barbell Curl | approved catalog fingerprint repair (#1083) |
 | Barbell Decline Bench Press | registered pass on bucket horizontal_push |
 | Barbell Forward Lunge | registered pass on bucket squat |
 | Barbell Full Squat - glutes focused | registered pass on bucket squat |
@@ -221,6 +222,7 @@ Staples that fail the completeness check (criterion 23): none.
 | Barbell Straight-back Straight-leg Deadlift | registered pass on bucket hinge |
 | Barbell Underhand Bent over Row | registered pass on bucket horizontal_pull |
 | Barbell Zercher Good Morning | registered pass on bucket hinge |
+| Bench Press | approved catalog fingerprint repair (#1083) |
 | Bodyweight Assisted Chin Up | registered pass on bucket vertical_pull |
 | Bodyweight Assisted Gironda Chin Up | registered pass on bucket vertical_pull |
 | Bodyweight Assisted Pull Up | registered pass on bucket vertical_pull |
@@ -275,6 +277,7 @@ Staples that fail the completeness check (criterion 23): none.
 | Dumbbell Lying Row | registered pass on bucket horizontal_pull |
 | Dumbbell Neutral Seated Overhead Press | evaluation-error fix |
 | Dumbbell Preacher Curl | registered pass on bucket upper_isolation |
+| Dumbbell Press | approved catalog fingerprint repair (#1083) |
 | Dumbbell Reverse Lunge | registered pass on bucket squat |
 | Dumbbell Seated Arnold Press | evaluation-error fix |
 | Dumbbell Seated Overhead Press | evaluation-error fix |
@@ -295,6 +298,7 @@ Staples that fail the completeness check (criterion 23): none.
 | Hand Plank | registered pass on bucket core_static |
 | Hand Side Plank | registered pass on bucket core_static |
 | Heels Up Squat | registered pass on bucket squat |
+| Incline Dumbbell Press | approved catalog fingerprint repair (#1083) |
 | Kettlebell Box Squat | registered pass on bucket squat |
 | Kettlebell Kickstand Squat | registered pass on bucket squat |
 | Lateral Raise | staple completeness correction |
@@ -388,7 +392,7 @@ Families with no independently judged member that await the owner's decision: 0.
 
 ## Generated plans
 
-Unresolved appearances 1815 and affected sets 4650 across all generated plans (criterion 27); there is no pass bar. 225 of 309 distinct generated exercises resolve through a reviewed mapping, and 144 are credited completely.
+Unresolved appearances 1872 and affected sets 4782 across all generated plans (criterion 27); there is no pass bar. 210 of 309 distinct generated exercises resolve through a reviewed mapping, and 141 are credited completely.
 
 | Environment | Days | Experience | Goal | Unresolved appearances | Affected sets |
 |---|---|---|---|---|---|
@@ -401,18 +405,18 @@ Unresolved appearances 1815 and affected sets 4650 across all generated plans (c
 | gym | 1 | advanced | hypertrophy | 4 | 9 |
 | gym | 1 | advanced | strength | 4 | 9 |
 | gym | 1 | advanced | general | 4 | 9 |
-| gym | 2 | novice | hypertrophy | 16 | 41 |
-| gym | 2 | novice | strength | 16 | 41 |
-| gym | 2 | novice | general | 16 | 41 |
+| gym | 2 | novice | hypertrophy | 17 | 43 |
+| gym | 2 | novice | strength | 17 | 43 |
+| gym | 2 | novice | general | 17 | 43 |
 | gym | 2 | intermediate | hypertrophy | 15 | 39 |
 | gym | 2 | intermediate | strength | 15 | 39 |
 | gym | 2 | intermediate | general | 15 | 39 |
 | gym | 2 | advanced | hypertrophy | 15 | 39 |
 | gym | 2 | advanced | strength | 15 | 39 |
 | gym | 2 | advanced | general | 15 | 39 |
-| gym | 3 | novice | hypertrophy | 25 | 64 |
-| gym | 3 | novice | strength | 25 | 64 |
-| gym | 3 | novice | general | 25 | 64 |
+| gym | 3 | novice | hypertrophy | 26 | 66 |
+| gym | 3 | novice | strength | 26 | 66 |
+| gym | 3 | novice | general | 26 | 66 |
 | gym | 3 | intermediate | hypertrophy | 24 | 62 |
 | gym | 3 | intermediate | strength | 24 | 62 |
 | gym | 3 | intermediate | general | 24 | 62 |
@@ -446,41 +450,41 @@ Unresolved appearances 1815 and affected sets 4650 across all generated plans (c
 | home | 1 | advanced | hypertrophy | 7 | 17 |
 | home | 1 | advanced | strength | 7 | 17 |
 | home | 1 | advanced | general | 7 | 17 |
-| home | 2 | novice | hypertrophy | 17 | 43 |
-| home | 2 | novice | strength | 17 | 43 |
-| home | 2 | novice | general | 17 | 43 |
-| home | 2 | intermediate | hypertrophy | 13 | 35 |
-| home | 2 | intermediate | strength | 13 | 35 |
-| home | 2 | intermediate | general | 13 | 35 |
-| home | 2 | advanced | hypertrophy | 13 | 35 |
-| home | 2 | advanced | strength | 13 | 35 |
-| home | 2 | advanced | general | 13 | 35 |
-| home | 3 | novice | hypertrophy | 25 | 62 |
-| home | 3 | novice | strength | 25 | 62 |
-| home | 3 | novice | general | 25 | 62 |
-| home | 3 | intermediate | hypertrophy | 22 | 56 |
-| home | 3 | intermediate | strength | 22 | 56 |
-| home | 3 | intermediate | general | 22 | 56 |
-| home | 3 | advanced | hypertrophy | 22 | 56 |
-| home | 3 | advanced | strength | 22 | 56 |
-| home | 3 | advanced | general | 22 | 56 |
-| home | 4 | novice | hypertrophy | 29 | 74 |
-| home | 4 | novice | strength | 29 | 74 |
-| home | 4 | novice | general | 29 | 74 |
-| home | 4 | intermediate | hypertrophy | 27 | 70 |
-| home | 4 | intermediate | strength | 27 | 70 |
-| home | 4 | intermediate | general | 27 | 70 |
-| home | 4 | advanced | hypertrophy | 27 | 70 |
-| home | 4 | advanced | strength | 27 | 70 |
-| home | 4 | advanced | general | 27 | 70 |
+| home | 2 | novice | hypertrophy | 18 | 45 |
+| home | 2 | novice | strength | 18 | 45 |
+| home | 2 | novice | general | 18 | 45 |
+| home | 2 | intermediate | hypertrophy | 15 | 40 |
+| home | 2 | intermediate | strength | 15 | 40 |
+| home | 2 | intermediate | general | 15 | 40 |
+| home | 2 | advanced | hypertrophy | 15 | 40 |
+| home | 2 | advanced | strength | 15 | 40 |
+| home | 2 | advanced | general | 15 | 40 |
+| home | 3 | novice | hypertrophy | 28 | 68 |
+| home | 3 | novice | strength | 28 | 68 |
+| home | 3 | novice | general | 28 | 68 |
+| home | 3 | intermediate | hypertrophy | 24 | 61 |
+| home | 3 | intermediate | strength | 24 | 61 |
+| home | 3 | intermediate | general | 24 | 61 |
+| home | 3 | advanced | hypertrophy | 24 | 61 |
+| home | 3 | advanced | strength | 24 | 61 |
+| home | 3 | advanced | general | 24 | 61 |
+| home | 4 | novice | hypertrophy | 32 | 80 |
+| home | 4 | novice | strength | 32 | 80 |
+| home | 4 | novice | general | 32 | 80 |
+| home | 4 | intermediate | hypertrophy | 28 | 72 |
+| home | 4 | intermediate | strength | 28 | 72 |
+| home | 4 | intermediate | general | 28 | 72 |
+| home | 4 | advanced | hypertrophy | 28 | 72 |
+| home | 4 | advanced | strength | 28 | 72 |
+| home | 4 | advanced | general | 28 | 72 |
 | home | 5 | novice | hypertrophy | 29 | 73 |
 | home | 5 | novice | strength | 29 | 73 |
 | home | 5 | novice | general | 29 | 73 |
-| home | 5 | intermediate | hypertrophy | 32 | 83 |
-| home | 5 | intermediate | strength | 32 | 83 |
-| home | 5 | intermediate | general | 32 | 83 |
-| home | 5 | advanced | hypertrophy | 32 | 83 |
-| home | 5 | advanced | strength | 32 | 83 |
-| home | 5 | advanced | general | 32 | 83 |
+| home | 5 | intermediate | hypertrophy | 32 | 84 |
+| home | 5 | intermediate | strength | 32 | 84 |
+| home | 5 | intermediate | general | 32 | 84 |
+| home | 5 | advanced | hypertrophy | 32 | 84 |
+| home | 5 | advanced | strength | 32 | 84 |
+| home | 5 | advanced | general | 32 | 84 |
 
 No number in this report is computed from the owner's plan.

@@ -727,6 +727,47 @@ def _mapping_states(mappings: Any) -> dict[str, dict[str, Any]]:
     return states
 
 
+def _catalog_repairs() -> dict[str, Any]:
+    return json.loads((REPO_ROOT / "tests/fixtures/catalog_repairs_1083.json").read_text(encoding="utf-8"))
+
+
+def historical_rows(
+    rows: Mapping[str, Mapping[str, Any]], *, upgraded: bool = False,
+) -> dict[str, dict[str, Any]]:
+    """Rebuild the nine reviewed rows before #1083, optionally with the subpattern refresh."""
+    repairs = _catalog_repairs()
+    result = {name: dict(row) for name, row in rows.items()}
+    for name in (*STAPLES, "Barbell Curl"):
+        for column, change in repairs[name]["columns"].items():
+            if column in result[name] and not (upgraded and column == "movement_subpattern"):
+                result[name][column] = change["old"]
+    return result
+
+
+def _approved_fingerprint_repair(name: str, old: dict[str, Any], new: dict[str, Any]) -> bool:
+    """Accept only the #1083 transitions from the original exact reference entry."""
+    if name not in {"Bench Press", "Dumbbell Press", "Incline Dumbbell Press", "Barbell Curl"}:
+        return False
+    if not old or not new or len(old["fingerprints"]) != 1:
+        return False
+    from utils.routine_review import FINGERPRINT_COLUMNS
+
+    original = old["fingerprints"][0]
+    repaired = original.copy()
+    columns = _catalog_repairs()[name]["columns"]
+    for field, column in FINGERPRINT_COLUMNS.items():
+        change = columns.get(column)
+        if change:
+            if original[field] != change["old"]:
+                return False
+            repaired[field] = change["new"]
+    expected = [repaired]
+    if original["movement_subpattern"] != repaired["movement_subpattern"]:
+        expected.append({**original, "catalog": "upgraded_1083", "movement_subpattern": repaired["movement_subpattern"]})
+    expected.append({**original, "catalog": "before_1083"})
+    return new == {**old, "fingerprints": expected}
+
+
 def classify_changes(
     first_run: Any,
     shipped: Any,
@@ -742,6 +783,7 @@ def classify_changes(
     ``"d"``: a staple that failed the completeness check, changed only in its own exact entry.
     ``"c"``: it only lost membership of an unjudged family the owner did not accept.
     ``"b"``: it is in a registered bucket's U_b, which has at least five changed names.
+    ``"e"``: only the approved #1083 fingerprints changed.
     ``None``: no public basis.
 
     A failing staple changed only in its own exact entry is ``"d"`` even when it also erred.
@@ -779,6 +821,8 @@ def classify_changes(
             kinds[name] = "c"
         elif any(name in names and len(names & changed_set) >= PASS_MINIMUM_NAMES for names in buckets):
             kinds[name] = "b"
+        elif differing == ["exact"] and _approved_fingerprint_repair(name, old["exact"], new["exact"]):
+            kinds[name] = "e"
         else:
             kinds[name] = None
     return kinds
@@ -1327,6 +1371,7 @@ CHANGE_BASIS = {
     "b": "registered pass",
     "c": "removal of an unjudged family the owner did not accept",
     "d": "staple completeness correction",
+    "e": "approved catalog fingerprint repair (#1083)",
 }
 
 
@@ -1586,7 +1631,7 @@ def _cmd_evaluate(args: argparse.Namespace) -> int:
         SHIPPED_MAPPINGS if args.first_run else from_canonical(json.loads(first_run_path.read_text(encoding="utf-8")))
     )
     scores = judged_scores(corrected_doc, judged_set, reference, SHIPPED_MAPPINGS)
-    first_scores = judged_scores(labels_doc, judged_set, reference, first_run)
+    first_scores = judged_scores(labels_doc, judged_set, historical_rows(reference), first_run)
     coverage = generated_plan_coverage(plans, reference, SHIPPED_MAPPINGS)
     if args.first_run:
         register = select_pass_buckets(coverage["unresolved_rows"], reference, pattern_order=pattern_order)

@@ -1035,3 +1035,22 @@ class TestExcludeExercises:
                 all_exercises.append(ex["exercise"])
         
         assert "Overhead Press" not in all_exercises
+
+
+def test_repaired_equipment_and_leg_curl_pool(catalog_db_path, monkeypatch):
+    from utils.movement_patterns import SlotDefinition
+    from utils.plan_generator import ExerciseSelector
+
+    monkeypatch.setattr("utils.config.DB_FILE", catalog_db_path)
+    monkeypatch.setattr("utils.plan_generator.random.uniform", lambda *_: 0)
+    bars = ExerciseSelector(GeneratorConfig(equipment_whitelist=["Barbell"]))
+    rows = {row["exercise_name"]: row for row in bars._load_exercises()}
+    assert not bars._is_exercise_allowed(rows["Rear Delt Fly"])
+    gym = ExerciseSelector(GeneratorConfig(experience_level="intermediate"))
+    assert gym._is_exercise_allowed(rows["Rear Delt Fly"])
+    slot = SlotDefinition(MovementPattern.LOWER_ISOLATION, "accessory", MovementSubpattern.LEG_CURL)
+    scores = {
+        name: gym._score_exercise(row, slot, "A")
+        for name, row in rows.items() if gym._is_exercise_allowed(row)
+    }
+    assert scores["Leg Curl"] == scores["Machine Hamstring Curl"] == max(scores.values())

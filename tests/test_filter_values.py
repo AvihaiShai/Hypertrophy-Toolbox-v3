@@ -8,12 +8,12 @@ from utils import filter_values
 from utils.filter_values import catalog_option_kind, fetch_filter_values
 
 SEED_OPTIONS = {
-    "force": {"Hold": 227, "Pull": 670, "Push": 906},
-    "mechanic": {"Compound": 956, "Hold": 42, "Isolation": 885},
+    "force": {"Hold": 227, "Pull": 679, "Push": 913},
+    "mechanic": {"Compound": 957, "Hold": 42, "Isolation": 885},
     "utility": {
-        "Auxiliary": 140, "Basic": 140, "Conditioning": 46, "Mobility/Recovery": 345, "Strength": 1210,
+        "Auxiliary": 140, "Basic": 141, "Conditioning": 46, "Mobility/Recovery": 345, "Strength": 1210,
     },
-    "difficulty": {"Advanced": 216, "Beginner": 1165, "Intermediate": 500},
+    "difficulty": {"Advanced": 216, "Beginner": 1176, "Intermediate": 505},
 }
 
 

@@ -7,6 +7,7 @@ a user's edit, or touch a row outside the two catalog tables.
 from __future__ import annotations
 
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -447,13 +448,15 @@ class TestSchemaRegistration:
 
 
 def test_every_shipped_catalog_identity_is_pinned_in_release_order(catalog_db_path):
+    from tests.catalog_repairs import restore_previous_catalog
     from utils.catalog_upgrade import SHIPPED_CATALOG_HASHES, _read_seed_catalog
 
-    # Git a3121bfd (78889681...) and 71eaaeaf (e4acb137...). Reconstruct
-    # the sole historical difference on a private copy even in shallow CI.
+    # Reverse #1083 and then #715, including their pairs, even in shallow CI.
     seed = Path(catalog_db_path)
     current = _read_seed_catalog(seed)[2]
-    from contextlib import closing
+    with closing(sqlite3.connect(seed)) as connection, connection:
+        restore_previous_catalog(connection)
+    previous = _read_seed_catalog(seed)[2]
     with closing(sqlite3.connect(seed)) as connection, connection:
         connection.execute(
             "UPDATE exercises SET primary_muscle_group='Quadriceps', "
@@ -465,7 +468,63 @@ def test_every_shipped_catalog_identity_is_pinned_in_release_order(catalog_db_pa
             "WHERE exercise_name='Barbell Coan Deadlift'"
         )
     prior = _read_seed_catalog(seed)[2]
-    assert (prior, current) == SHIPPED_CATALOG_HASHES == (
+    assert (prior, previous, current) == SHIPPED_CATALOG_HASHES == (
         "2a10d572a42ea92e958fca1b8b0431256ac413950ec682cfc6eb4bb86f08ac50",
         "101f498f9f3ca06c503d67d6845c96a263e370390b31e43492435d5e96053be3",
+        "1e1774c45c4a1d630797798297f028ec9068d4da850db53757fe93193dac7977",
     )
+
+
+@pytest.mark.parametrize("history", ["previous", "missing", "unrecognized", "protected"])
+def test_catalog_repairs_only_refresh_subpatterns_on_recognized_upgrades(catalog_db_path, monkeypatch, history):
+    from tests.catalog_repairs import REPAIRS, restore_previous_catalog
+    from utils.catalog_upgrade import SHIPPED_CATALOG_HASHES, record_seed_publication, upgrade_protected_catalog
+    from utils.database import DatabaseHandler, migration_transaction
+
+    monkeypatch.setattr(utils.config, "DB_FILE", catalog_db_path)
+    with migration_transaction(catalog_db_path) as db:
+        restore_previous_catalog(db.connection)
+    run_all_initializers(force_base=True)
+    if history != "missing":
+        record_seed_publication("0" * 64 if history == "unrecognized" else SHIPPED_CATALOG_HASHES[1])
+
+    def snapshot(db):
+        return {
+            table: db.fetch_all(f"SELECT * FROM {table} ORDER BY rowid")
+            for table in ("exercises", "exercise_isolated_muscles", "user_selection", "workout_log")
+        }
+
+    with DatabaseHandler() as db:
+        db.execute_query(
+            "INSERT INTO user_selection (routine, exercise, sets, min_rep_range, max_rep_range, weight) "
+            "VALUES ('Pull', 'Face Pull', 3, 8, 12, 20)"
+        )
+        db.execute_query(
+            "INSERT INTO workout_log (workout_plan_id, routine, exercise, planned_sets, scored_weight) "
+            "SELECT id, routine, exercise, sets, weight FROM user_selection"
+        )
+        expected = snapshot(db)
+        receipt = db.fetch_one("SELECT * FROM catalog_version")
+
+    if history == "protected":
+        with migration_transaction(catalog_db_path) as db:
+            result = upgrade_protected_catalog(db, scan=True)
+    else:
+        result = upgrade_catalog_from_seed(automatic=True)
+
+    if history == "previous":
+        for row in expected["exercises"]:
+            columns = REPAIRS.get(row["exercise_name"], {}).get("columns", {})
+            if "movement_subpattern" in columns:
+                row["movement_subpattern"] = columns["movement_subpattern"]["new"]
+        assert result.refreshed == 11
+    else:
+        assert result.refreshed == 0
+    assert result.applied == (history in {"previous", "protected"})
+    with DatabaseHandler() as db:
+        assert snapshot(db) == expected
+        current = db.fetch_one("SELECT * FROM catalog_version")
+        if result.applied:
+            assert current["content_hash"] == SHIPPED_CATALOG_HASHES[-1]
+        else:
+            assert current == receipt

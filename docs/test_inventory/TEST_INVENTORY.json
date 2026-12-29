@@ -256,7 +256,7 @@
     "total_tests": 1441
   },
   "pytest": {
-    "collected_deterministic": 8387,
+    "collected_deterministic": 8398,
     "deterministic_files": 212,
     "environment_dependent_files": [
       {
@@ -331,7 +331,7 @@
       },
       {
         "file": "tests/test_catalog_seed.py",
-        "tests": 4
+        "tests": 6
       },
       {
         "file": "tests/test_catalog_seed_bootstrap.py",
@@ -339,7 +339,7 @@
       },
       {
         "file": "tests/test_catalog_upgrade.py",
-        "tests": 21
+        "tests": 25
       },
       {
         "file": "tests/test_ci_expansion_contracts.py",
@@ -723,7 +723,7 @@
       },
       {
         "file": "tests/test_plan_generator.py",
-        "tests": 112
+        "tests": 113
       },
       {
         "file": "tests/test_plan_generator_eligibility.py",
@@ -895,11 +895,11 @@
       },
       {
         "file": "tests/test_routine_review_evaluation.py",
-        "tests": 75
+        "tests": 77
       },
       {
         "file": "tests/test_routine_review_mappings.py",
-        "tests": 23
+        "tests": 25
       },
       {
         "file": "tests/test_routine_review_owner_check.py",
