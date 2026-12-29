@@ -1,5 +1,5 @@
 import { seedEffortHistory } from './effort-history';
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { APIRequestContext, Frame, Page } from '@playwright/test';
 import { API_ENDPOINTS, ROUTES, expect } from './strict-fixtures';
 
 export const ROUTINE_A = 'GYM - Full Body - Workout A';
@@ -76,14 +76,19 @@ export async function addHistoricalPlanRow(
 }
 
 export async function loadPlan(page: Page, reload = false) {
-  const checked = page.waitForResponse(response =>
-    new URL(response.url()).pathname === API_ENDPOINTS.GET_WORKOUT_PLAN && response.request().method() === 'GET',
+  // The page being left can still fetch the plan, and that response's body is lost once the new page opens.
+  let opened = false;
+  const onNavigated = (frame: Frame) => { if (frame === page.mainFrame()) opened = true; };
+  page.on('framenavigated', onNavigated);
+  const sent = page.waitForRequest(request =>
+    opened && new URL(request.url()).pathname === API_ENDPOINTS.GET_WORKOUT_PLAN && request.method() === 'GET',
   );
   if (reload) await page.reload();
   else await page.goto(ROUTES.WORKOUT_PLAN);
-  const response = await checked;
-  expect(response.status()).toBe(200);
-  expect((await response.json()).ok).toBe(true);
+  const response = await (await sent).response();
+  page.off('framenavigated', onNavigated);
+  expect(response?.status()).toBe(200);
+  expect((await response!.json()).ok).toBe(true);
   await page.locator('#tab-all .tab-count').filter({ hasText: /\d/ }).waitFor();
 }
 
