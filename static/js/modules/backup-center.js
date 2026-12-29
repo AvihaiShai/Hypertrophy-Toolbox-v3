@@ -9,7 +9,7 @@ import {
     deleteBackup,
     updateBackupMetadata
 } from './program-backup.js';
-import { notifyVolumeAffectingPlanChange } from './workout-plan-events.js';
+import { notifyVolumeAffectingPlanChange, withPlanReplacement } from './workout-plan-events.js';
 
 let backupCenterInitialized = false;
 let backupsCache = [];
@@ -575,7 +575,8 @@ async function handleConfirmAction() {
     try {
         if (type === 'restore') {
             const leaveOutItemIds = action.refusal?.itemIds;
-            const { data: result, message } = await restoreBackup(id, { includeEnvelope: true, leaveOutItemIds });
+            const { data: result, message } = await withPlanReplacement('Backup Restore', () =>
+                restoreBackup(id, { includeEnvelope: true, leaveOutItemIds }));
             const count = Number(result.restored_count) || 0;
             updateActiveProgramCount(count);
             notifyVolumeAffectingPlanChange('program-backup-restore');

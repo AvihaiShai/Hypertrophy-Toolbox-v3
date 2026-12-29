@@ -23,7 +23,7 @@ import type { Backup } from './program-backup-acceptance';
 import { requireIsolatedFixtureServer } from './body-composition-fixture';
 import { moreButton } from './workout-plan-redesign';
 import { BACKUP_FIELDS, readSmallTable } from './body-backup-table';
-import { LONG_EXERCISE } from './workout-plan-fixture';
+import { LONG_EXERCISE, loadPlan, planRows } from './workout-plan-fixture';
 import {
   checkWarning, eraseInAnotherTab, expectRefused, missEraseNotice, openSettled, pinnedWrites, REAL_REFUSAL,
   refreshFromWarning, startEmpty, writeReply,
@@ -37,6 +37,24 @@ const PARTLY_REFUSED_MESSAGE =
   'preserved; nothing was changed. 1 row(s) hold execution settings that cannot be restored: ' +
   'GYM - Full Body - Workout A / Bench Press: execution style "tabata" is not recognized. ' +
   'The backup itself was left unchanged; it cannot be restored in full until these values are corrected.';
+
+guardedTest('Backup Restore refreshes a Plan page in another tab (#1100)', async ({ page, context }) => {
+  const request = page.request;
+  await setPlan(request, [backupRow('Bench Press', 72)]);
+  const backup = await makeSnapshot(request, 'Cross-tab restore ' + randomUUID(), 'One saved exercise');
+  await setPlan(request, [backupRow('Barbell Squat', 85)]);
+  await loadPlan(page);
+  await expect(planRows(page)).toHaveText([/Barbell Squat/]);
+  const actor = await context.newPage();
+  await openLibrary(actor, backup.name);
+  await selectBackup(actor, backup);
+  await launchAction(actor, 'restore', backup);
+  await confirm(actor).click();
+  await expectToast(page, 'Backup Restore finished in another tab.');
+  await expect(planRows(page)).toHaveText([/Bench Press/]);
+  await expect(result(actor)).toBeVisible();
+  expect(await readPlan(request)).toMatchObject([backupRow('Bench Press', 72)]);
+});
 
 guardedTest.describe('Backup Center left open across Erase All Data (#1029)', () => {
   guardedTest.use({ consoleAllowlist: { expected: [REAL_REFUSAL] } });

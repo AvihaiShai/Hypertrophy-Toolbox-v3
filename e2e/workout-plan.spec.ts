@@ -6611,6 +6611,41 @@ test.describe('Add Exercise waits for the selected exercise estimate (#1097)', (
     expect(saved.filter(row => row.weight === SUGGESTED.weight && row.sets === SUGGESTED.sets)).toEqual([]);
   });
 
+  test('another tab overwrites with a Starter Plan while Add waits (#1100, storage fallback)', async ({ page, context }) => {
+    await context.addInitScript(() => {
+      Object.defineProperty(window, 'BroadcastChannel', { value: undefined });
+    });
+    const actor = await context.newPage();
+    const { adds, estimate } = await addWhileEstimateIsHeld(page);
+    await loadPlan(actor);
+    await moreButton(actor).click();
+    await actor.locator('#generate-plan-btn').click();
+    const modal = actor.locator('#generatePlanModal');
+    await modal.locator('#gen-training-days').selectOption('1');
+    await modal.locator('#gen-overwrite').setChecked(true);
+    const generation = await holdRequest(actor, '**/generate_starter_plan', 'POST');
+    await modal.locator('#generatePlanSubmit').click();
+    let generated: Promise<Response>;
+    try {
+      await expect.poll(generation.count).toBe(1);
+      await expectToast(page, NOT_ADDED + ' Starter Plan with Overwrite started in another tab.');
+      await expect(addButton(page)).toBeEnabled();
+      generated = motionResponse(actor, '/generate_starter_plan');
+    } finally {
+      generation.release();
+    }
+    const { data } = await (await generated).json();
+    expect(data.persisted).toBe(true);
+    await expectToast(page, NOT_ADDED + ' Starter Plan with Overwrite finished in another tab.');
+    await expect(planRows(page)).toHaveCount(data.total_exercises);
+    estimate.release();
+    await expect(page.locator('#weight')).toHaveValue(String(SUGGESTED.weight));
+    await waitForWorkoutPlanReady(page);
+    expect(adds).toHaveLength(0);
+    expect(await planData(page.request)).toHaveLength(data.total_exercises);
+    await expect(modal).toBeHidden();
+  });
+
   test.describe('a failed estimate', () => {
     test.use({
       consoleAllowlist: { expected: [
@@ -6649,6 +6684,36 @@ test.describe('Add Exercise waits for the selected exercise estimate (#1097)', (
   });
 });
 
+test('Clear Plan in another tab removes the open editor without saving its draft (#1100)', async ({ page, context }) => {
+  await resetWorkoutPlan(page);
+  await addPlanRow(page.request, ROUTINE_A, SQUAT);
+  await loadPlan(page);
+  const actor = await context.newPage();
+  await loadPlan(actor);
+  const field = planRows(page).locator('[data-field="sets"]');
+  await field.getByRole('button').click();
+  await field.getByRole('spinbutton').fill('8');
+  const edits: Request[] = [];
+  page.on('request', request => {
+    if (new URL(request.url()).pathname === '/update_exercise') edits.push(request);
+  });
+  await clearFromPlanPage(actor);
+  await expectToast(page, 'Clear Plan finished in another tab.');
+  await expect(page.locator('#liveToast')).toHaveClass(/bg-warning/);
+  await expect(page.locator('#workout')).toHaveAttribute('data-plan-state', 'empty');
+  await expect(planRows(page)).toHaveCount(0);
+  expect(await planData(page.request)).toEqual([]);
+  expect(edits).toHaveLength(0);
+});
+
+async function clearFromPlanPage(actor: Page) {
+  await moreButton(actor).click();
+  await actor.getByRole('menuitem', { name: 'Clear Plan' }).click();
+  const cleared = motionResponse(actor, '/clear_workout_plan');
+  await actor.locator('#confirmClearPlanBtn').click();
+  expect((await cleared).ok()).toBe(true);
+}
+
 test.describe('An edit of a row that is no longer in the plan (#1100)', () => {
   const GONE = 'This exercise is no longer in the plan. Nothing was saved, and the list is reloading.';
   const REFUSED = '(update_exercise|replace_exercise)';
@@ -6678,6 +6743,38 @@ test.describe('An edit of a row that is no longer in the plan (#1100)', () => {
     await expect(planRow(page, squat.id)).toBeVisible();
     return squat;
   }
+
+  test('a tab that misses the Clear Plan notice gets NOT_FOUND on its inline edit', async ({ page, context }) => {
+    // Observe delivery but keep both phases from the Plan listener. Other channels work normally.
+    await page.addInitScript(() => {
+      window.BroadcastChannel = class extends BroadcastChannel {
+        constructor(name: string) {
+          super(name);
+          if (name === 'ht:plan-replaced') this.addEventListener('message', event => {
+            event.stopImmediatePropagation();
+            document.documentElement.dataset.missed = event.data.phase;
+          });
+        }
+      };
+    });
+    const squat = await pageWithOneRow(page);
+    const actor = await context.newPage();
+    await loadPlan(actor);
+    await clearFromPlanPage(actor);
+    await expect(page.locator('html')).toHaveAttribute('data-missed', 'finished');
+    const field = planRow(page, squat.id).locator('[data-field="weight"]');
+    await field.getByRole('button').click();
+    const editor = field.getByRole('spinbutton');
+    await editor.fill('77');
+    const update = motionResponse(page, '/update_exercise');
+    await editor.press('Enter');
+    const refused = await update;
+    expect(refused.status()).toBe(404);
+    expect(await refused.json()).toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } });
+    await expectToast(page, GONE);
+    await expect(planRows(page)).toHaveCount(0);
+    expect(await planData(page.request)).toEqual([]);
+  });
 
   test('an inline edit after Clear Plan from another tab is refused, says so and reloads the list', async ({ page }) => {
     const squat = await pageWithOneRow(page);
