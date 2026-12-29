@@ -7,6 +7,7 @@
 import { showToast } from './toast.js';
 import { api } from './fetch-wrapper.js';
 import { workoutPlanState } from './workout-plan-state.js';
+import { reportPlanRowGone } from './workout-plan-events.js';
 import {
     buildSupersetLinkPayload,
     buildSupersetUnlinkPayload,
@@ -193,6 +194,11 @@ async function handleLinkSuperset() {
         // Refresh the workout plan to show updated superset styling
         supersetDeps.refreshPlan();
     } catch (error) {
+        if (reportPlanRowGone(error, supersetDeps.refreshPlan,
+            'One of these exercises is no longer in the plan. Nothing was linked, and the list was reloaded.')) {
+            clearSupersetSelection(); // It holds the id of a row that is gone.
+            return;
+        }
         console.error('Error creating superset:', error);
         showToast(error.message || 'Failed to create superset', true);
     }
@@ -220,6 +226,10 @@ async function handleUnlinkSuperset() {
         // Refresh the workout plan to show updated styling
         supersetDeps.refreshPlan();
     } catch (error) {
+        if (reportPlanRowGone(error, supersetDeps.refreshPlan)) {
+            clearSupersetSelection(); // It holds the id of a row that is gone.
+            return;
+        }
         console.error('Error unlinking superset:', error);
         showToast(error.message || 'Failed to unlink superset', true);
     }

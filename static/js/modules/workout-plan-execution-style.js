@@ -9,6 +9,7 @@
 // so a bare call before configuration cannot throw.
 import { showToast } from './toast.js';
 import { api } from './fetch-wrapper.js';
+import { reportPlanRowGone } from './workout-plan-events.js';
 import { buildExecutionStylePayload } from './workout-plan-helpers.js';
 
 const execDeps = {
@@ -212,12 +213,17 @@ export async function showExecutionStylePicker(exerciseId, currentExercise) {
         const payload = buildExecutionStylePayload(exerciseId, selectedStyle, { timeCap, emomInterval, emomRounds });
         
         try {
-            const result = await api.post('/api/execution_style', payload);
+            // The catch below shows every failure, so the wrapper shows none.
+            const result = await api.post('/api/execution_style', payload, { showErrorToast: false });
             showToast(`Execution style set to ${selectedStyle.toUpperCase()}`);
             closePicker();
             // Refresh the workout plan to show updated badge
             await execDeps.refreshPlan();
         } catch (error) {
+            if (reportPlanRowGone(error, execDeps.refreshPlan)) {
+                closePicker(); // Its row is gone.
+                return;
+            }
             showToast(error.message || 'Failed to update execution style', true);
         }
     });

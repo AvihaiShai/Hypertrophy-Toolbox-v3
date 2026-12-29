@@ -4,6 +4,7 @@ import re
 import subprocess
 import sys
 import time
+from typing import Any
 
 import pytest
 
@@ -319,3 +320,235 @@ def test_antagonist_pairing_preserves_first_match_and_pair_order():
         ),
         "benefit": "Saves time without compromising performance",
     }
+
+
+# --- #1100: a Backup Restore that commits inside one unlink request -------------------
+#
+# A Restore copies each row's group name from the backup. Unlink used to look a row
+# up by id and then write by group name in separate statements, so a Restore that
+# committed in between had its restored superset unlinked.
+#
+# No sleep or time limit decides a result here. While the request is held between
+# two statements, the test tries to reserve the writer without waiting:
+#   - the writer is free: the Restore runs to completion before the request goes on,
+#     so it has committed inside the request on any machine, however slow;
+#   - the writer is reserved: the Restore starts in a second thread, where it cannot
+#     commit while the request holds the writer.
+# LIMIT only fails a case that hangs.
+
+LIMIT = 30
+RESTORED_GROUP = "SS-R-1700000000-restored"
+GROUP_LIST = "SELECT id, exercise FROM user_selection WHERE superset_group = ?"
+GROUP_UPDATE = "UPDATE user_selection SET superset_group = NULL WHERE superset_group = ?"
+
+
+@pytest.fixture(params=["delete", "wal"])
+def journal(request, app, monkeypatch):
+    """Both journal modes of _configure_connection(): WAL is what a packaged app uses."""
+    from utils.database import DatabaseHandler
+
+    monkeypatch.setenv("FLASK_DEBUG", "0" if request.param == "wal" else "1")
+    monkeypatch.delenv("FLASK_ENV", raising=False)
+    with DatabaseHandler() as db:  # The first connection converts the file.
+        assert db.fetch_one("PRAGMA journal_mode") == {"journal_mode": request.param}
+
+
+@pytest.fixture
+def linked_pair_in_a_backup(journal, clean_db, workout_plan_factory, exercise_factory):
+    """A linked pair, and a backup saved while it was linked under the same group name."""
+    from utils.program_backup import create_backup
+
+    pair = _link_pair(clean_db, workout_plan_factory, exercise_factory, RESTORED_GROUP)
+    return sorted(pair), create_backup("With the superset")["id"]
+
+
+def _plan_links():
+    """Every plan row's id and group name, read on a connection of its own."""
+    import sqlite3
+    from contextlib import closing
+
+    import utils.config
+
+    with closing(sqlite3.connect(utils.config.DB_FILE)) as connection:
+        return dict(connection.execute("SELECT id, superset_group FROM user_selection"))
+
+
+class _RestoreDuringUnlink:
+    """Starts a Restore once, while the unlink request is held before ``statement``."""
+
+    def __init__(self, app, monkeypatch, backup_id, statement):
+        import threading
+
+        from tests.generation_client import pinned_client
+        from utils.database import DatabaseHandler
+
+        self.reserved: bool | None = None
+        self._reply: Any = None
+        self._pending = True
+        restorer = pinned_client(app)  # Its page is loaded before the request starts.
+
+        def restore():
+            try:
+                self._reply = restorer.post(f"/api/backups/{backup_id}/restore")
+            except BaseException as error:  # Reported by finish() in the test's thread.
+                self._reply = error
+
+        self._thread = threading.Thread(target=restore, daemon=True)
+
+        for method in ("fetch_all", "execute_query"):
+            original = getattr(DatabaseHandler, method)
+
+            def held(db, query, *args, _original=original, **kwargs):
+                if self._pending and " ".join(query.split()) == statement:
+                    self._pending = False
+                    self._start()
+                return _original(db, query, *args, **kwargs)
+
+            monkeypatch.setattr(DatabaseHandler, method, held)
+
+    def _start(self):
+        import sqlite3
+        from contextlib import closing
+
+        import utils.config
+
+        with closing(sqlite3.connect(utils.config.DB_FILE, timeout=0)) as probe:
+            try:
+                probe.execute("BEGIN IMMEDIATE")
+            except sqlite3.OperationalError as busy:
+                assert busy.sqlite_errorcode & 0xFF == sqlite3.SQLITE_BUSY
+                self.reserved = True
+            else:
+                probe.rollback()
+                self.reserved = False
+        self._thread.start()
+        if not self.reserved:
+            self.finish()
+
+    def finish(self):
+        """Wait for the Restore and return its reply."""
+        assert not self._pending, "The request never reached the held statement"
+        self._thread.join(LIMIT)
+        assert not self._thread.is_alive(), f"The Restore did not finish within {LIMIT} seconds"
+        if isinstance(self._reply, BaseException):
+            raise self._reply
+        assert self._reply.status_code == 200, self._reply.text
+        return self._reply
+
+
+@pytest.mark.parametrize(
+    "statement", [GROUP_LIST, GROUP_UPDATE], ids=["after the row lookup", "after the group list"],
+)
+def test_restore_started_inside_an_unlink_keeps_its_restored_superset(
+    app, client, linked_pair_in_a_backup, monkeypatch, statement,
+):
+    pair, backup_id = linked_pair_in_a_backup
+    restore = _RestoreDuringUnlink(app, monkeypatch, backup_id, statement)
+
+    response = client.post("/api/superset/unlink", json={"exercise_id": pair[0]})
+    restore.finish()
+
+    # The Restore's result stands: two new rows, still linked.
+    links = _plan_links()
+    assert len(links) == 2 and not set(links) & set(pair)
+    assert set(links.values()) == {RESTORED_GROUP}
+    # The unlink finished first: its reply names its own two rows and nothing else.
+    assert response.status_code == 200, response.text
+    assert sorted(response.get_json()["data"]["unlinked_ids"]) == pair
+    assert restore.reserved, "The unlink read without reserving the writer first"
+
+
+def test_unlink_after_a_restore_is_not_found_and_keeps_the_restored_superset(
+    client, linked_pair_in_a_backup,
+):
+    pair, backup_id = linked_pair_in_a_backup
+    assert client.post(f"/api/backups/{backup_id}/restore").status_code == 200
+    restored = _plan_links()
+
+    response = client.post("/api/superset/unlink", json={"exercise_id": pair[0]})
+
+    assert response.status_code == 404
+    assert response.get_json()["error"]["code"] == "NOT_FOUND"
+    assert _plan_links() == restored
+    assert set(restored.values()) == {RESTORED_GROUP}
+
+
+def test_unlink_alone_keeps_its_reply_and_unlinks_only_its_group(
+    client, linked_pair_in_a_backup, clean_db, workout_plan_factory, exercise_factory,
+):
+    pair, _backup_id = linked_pair_in_a_backup
+    others = [
+        workout_plan_factory(exercise_name=exercise_factory(name), routine="R")
+        for name in ("Other First", "Other Second")
+    ]
+    clean_db.execute_query(
+        "UPDATE user_selection SET superset_group = 'SS-other' WHERE id IN (?, ?)", others,
+    )
+
+    response = client.post("/api/superset/unlink", json={"exercise_id": pair[1]})
+
+    assert response.status_code == 200
+    payload = response.get_json()
+    assert sorted(payload["data"]["unlinked_ids"]) == pair
+    assert payload["message"] in (
+        "Unlinked superset: Removal First, Removal Second",
+        "Unlinked superset: Removal Second, Removal First",
+    )
+    assert _plan_links() == {pair[0]: None, pair[1]: None, others[0]: "SS-other", others[1]: "SS-other"}
+
+
+def test_unlink_by_group_name_keeps_its_behavior(client, linked_pair_in_a_backup):
+    """No page sends this form. It still unlinks the named group."""
+    pair, _backup_id = linked_pair_in_a_backup
+
+    response = client.post("/api/superset/unlink", json={"superset_group": RESTORED_GROUP})
+
+    assert response.status_code == 200
+    assert sorted(response.get_json()["data"]["unlinked_ids"]) == pair
+    assert _plan_links() == {pair[0]: None, pair[1]: None}
+
+    again = client.post("/api/superset/unlink", json={"superset_group": RESTORED_GROUP})
+    assert again.status_code == 404
+
+
+def test_unlink_waits_for_a_writer_that_is_already_running(
+    app, linked_pair_in_a_backup, monkeypatch,
+):
+    """It now queues behind a running write instead of reading beside it."""
+    import sqlite3
+    import threading
+    from contextlib import closing
+
+    import utils.config
+    from tests.generation_client import pinned_client
+    from utils import plan_action_transaction
+
+    pair, _backup_id = linked_pair_in_a_backup
+    client = pinned_client(app)  # The fixture's client must stay in the test's own thread.
+    denied = threading.Event()
+    pause = plan_action_transaction.sleep
+
+    def waited(seconds):
+        denied.set()
+        pause(seconds)
+
+    monkeypatch.setattr(plan_action_transaction, "sleep", waited)
+    replies = []
+    unlink = threading.Thread(
+        target=lambda: replies.append(
+            client.post("/api/superset/unlink", json={"exercise_id": pair[0]})
+        ),
+        daemon=True,
+    )
+
+    with closing(sqlite3.connect(utils.config.DB_FILE, timeout=0)) as writer:
+        writer.execute("BEGIN IMMEDIATE")
+        unlink.start()
+        assert denied.wait(LIMIT), "The unlink was never denied the reservation"
+        assert _plan_links() == {pair[0]: RESTORED_GROUP, pair[1]: RESTORED_GROUP}
+        writer.rollback()
+    unlink.join(LIMIT)
+
+    assert not unlink.is_alive()
+    assert replies[0].status_code == 200, replies[0].text
+    assert _plan_links() == {pair[0]: None, pair[1]: None}

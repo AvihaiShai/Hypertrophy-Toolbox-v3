@@ -2,7 +2,7 @@ import { showToast } from './toast.js';
 import { isGenerationError } from './page-generation.js';
 import { fetchWorkoutPlan, resetWorkoutControlsToDefaults } from './workout-plan.js';
 import { endWaitingAdd } from './workout-plan-add-exercise.js';
-import { notifyVolumeAffectingPlanChange } from './workout-plan-events.js';
+import { notifyVolumeAffectingPlanChange, reportPlanRowGone } from './workout-plan-events.js';
 import { postPlanEdit } from './plan-membership.js';
 
 // Track exercises being deleted to prevent double-delete
@@ -35,6 +35,8 @@ export async function removeExercise(exerciseId) {
         notifyVolumeAffectingPlanChange('remove-exercise');
     } catch (error) {
         if (isGenerationError(error)) return;
+        if (reportPlanRowGone(error, fetchWorkoutPlan,
+            'This exercise was already removed from the plan. The list was reloaded.')) return;
         console.error("Error removing exercise:", error);
         showToast(`Unable to remove exercise: ${error.message}`, true);
     } finally {

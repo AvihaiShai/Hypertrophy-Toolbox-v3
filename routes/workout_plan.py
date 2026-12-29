@@ -47,6 +47,12 @@ IDENTICAL_PLAN_ROW_MESSAGE = (
     "RIR, RPE and weight. Keep at least one value different, or change another field first."
 )
 
+# #1100: an edit that matched no row saved nothing, and must say so.
+PLAN_ROW_GONE_MESSAGE = "This exercise is no longer in the workout plan. Nothing was saved."
+PLAN_ORDER_ROW_GONE_MESSAGE = (
+    "An exercise in this order is no longer in the workout plan. The order was not saved."
+)
+
 # Compatibility aliases: callers importing the pre-WP1.3 route helpers keep
 # working while the implementation and DB ownership live in utils.
 suggest_replacement_exercise = replacement_service.suggest_replacement_exercise
@@ -462,14 +468,20 @@ def update_exercise():
             assignments = ', '.join(f'{field} = ?' for field in bounded_updates)
             params = (*bounded_updates.values(), exercise_id)
             try:
-                db.execute_query(f'UPDATE user_selection SET {assignments} WHERE id = ?', params)
+                changed = db.execute_query(
+                    f'UPDATE user_selection SET {assignments} WHERE id = ?', params
+                )
             except sqlite3.IntegrityError as exc:
                 # Only the table's own uniqueness rule is a refusal the user can
                 # act on; any other constraint failure stays a server error.
                 if exc.sqlite_errorcode != sqlite3.SQLITE_CONSTRAINT_UNIQUE:
                     raise
                 return error_response("VALIDATION_ERROR", IDENTICAL_PLAN_ROW_MESSAGE, 400)
-        
+            # #1100: the row can be gone, removed here or replaced from another
+            # tab. An update that matched no row saved nothing.
+            if not changed:
+                return error_response("NOT_FOUND", PLAN_ROW_GONE_MESSAGE, 404)
+
         logger.info(
             "Exercise updated successfully",
             extra={
@@ -509,10 +521,17 @@ def update_exercise_order():
             updates.append((entry_order, entry_id))
 
         with DatabaseHandler() as db:
-            db.executemany(
+            changed = db.executemany(
                 "UPDATE user_selection SET exercise_order = ? WHERE id = ?",
                 updates,
+                commit=False,
             )
+            # #1100: a row that is gone makes the page's order out of date.
+            # Saving the positions of the rows that are left would store an
+            # order nobody chose, so the whole batch is undone.
+            if changed != len(updates):
+                db.connection.rollback()
+                return error_response("NOT_FOUND", PLAN_ORDER_ROW_GONE_MESSAGE, 404)
 
         return jsonify(success_response(message="Exercise order updated successfully"))
     except Exception as e:
@@ -1018,9 +1037,9 @@ def _update_execution_style_db(
         return _ExecutionStyleError("NOT_FOUND", "Exercise not found", 404)
 
     # Update execution style
-    db.execute_query(
+    changed = db.execute_query(
         """
-        UPDATE user_selection 
+        UPDATE user_selection
         SET execution_style = ?,
             time_cap_seconds = ?,
             emom_interval_seconds = ?,
@@ -1035,7 +1054,10 @@ def _update_execution_style_db(
             exercise_id
         )
     )
-    
+    # #1100: the row can be removed between the read above and this write.
+    if not changed:
+        return _ExecutionStyleError("NOT_FOUND", "Exercise not found", 404)
+
     # Fetch updated row
     updated = db.fetch_one(
         """

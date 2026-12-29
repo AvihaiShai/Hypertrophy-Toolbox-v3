@@ -2322,3 +2322,248 @@ class TestStarterPlanPersistence:
             assert first == (preferred, 0)
             assert second[0] == "Calf Raise"
             assert second[1] > 0
+
+
+# --- #1100: the plan is replaced under a page that still shows the old rows -----------
+
+# Enough catalog rows for a two-day gym Starter Plan to be generated and saved.
+_STARTER_CATALOG = (
+    "Deadlift", "Bench Press", "Barbell Row", "Squat", "Plank", "Leg Curl", "Bicep Curl",
+    "Lat Pulldown", "Shoulder Press", "Hip Thrust", "Crunch", "Tricep Extension", "Calf Raise",
+)
+
+
+def _before_statement(monkeypatch, statement, action):
+    """Run ``action`` once, in the request's own thread, just before its write starts.
+
+    The request has finished its reads and holds no transaction then, so ``action``
+    commits between the read and the write on any machine: no thread and no timing.
+    The returned list is empty once ``action`` has run.
+    """
+    execute = DatabaseHandler.execute_query
+    pending = [action]
+
+    def run(db, query, *args, **kwargs):
+        if pending and statement in " ".join(query.split()):
+            pending.pop()()
+        return execute(db, query, *args, **kwargs)
+
+    monkeypatch.setattr(DatabaseHandler, "execute_query", run)
+    return pending
+
+
+class TestPlanReplacedUnderAnOpenPage:
+    """Another tab replaced the plan. This page still sends the ids of the old rows."""
+
+    # What each edit sends for the two rows the replacement removes, and the write
+    # that a replacement can commit in front of.
+    RACED_EDITS = {
+        "replace": (
+            "UPDATE user_selection SET exercise = ?",
+            lambda removed: ("/replace_exercise", {"id": removed[0]}),
+        ),
+        "link": (
+            "UPDATE user_selection SET superset_group = ? WHERE id IN",
+            lambda removed: ("/api/superset/link", {"exercise_ids": removed}),
+        ),
+        "execution style": (
+            "SET execution_style = ?",
+            lambda removed: (
+                "/api/execution_style", {"exercise_id": removed[0], "execution_style": "amrap"},
+            ),
+        ),
+    }
+    EDITS_OF_A_REMOVED_ROW = {
+        **{name: request for name, (_, request) in RACED_EDITS.items()},
+        "remove": lambda removed: ("/remove_exercise", {"id": removed[0]}),
+        "unlink": lambda removed: ("/api/superset/unlink", {"exercise_id": removed[0]}),
+    }
+
+    @pytest.fixture(params=["restore", "clear", "starter"])
+    def plan(self, request, clean_db, exercise_factory, workout_plan_factory):
+        """Two rows that every replacement removes, and two that only a Starter Plan keeps."""
+        from types import SimpleNamespace
+
+        from utils import workout_plan_service
+        from utils.plan_generator import generate_starter_plan, get_generator_routine_names
+        from utils.program_backup import restore_backup_with_counts
+
+        for name in _STARTER_CATALOG:
+            exercise_factory(name)
+        generated = get_generator_routine_names(2, "gym")[0]
+        removed = [
+            workout_plan_factory(exercise_name=exercise_factory(name), routine=generated)
+            for name in ("Old Press", "Old Row")
+        ]
+        kept = [
+            workout_plan_factory(exercise_name=exercise_factory(name), routine="Kept Routine")
+            for name in ("Kept Press", "Kept Row")
+        ]
+        backup_id = create_backup("Before the replacement")["id"]
+        replace = {
+            "restore": lambda: restore_backup_with_counts(backup_id),
+            "clear": workout_plan_service.clear_workout_plan,
+            "starter": lambda: generate_starter_plan(
+                training_days=2, environment="gym", persist=True, overwrite=True,
+            ),
+        }[request.param]
+        return SimpleNamespace(removed=removed, kept=kept, replace=replace)
+
+    @staticmethod
+    def _rows():
+        with DatabaseHandler() as db:
+            return db.fetch_all("SELECT * FROM user_selection ORDER BY id")
+
+    def _replace(self, plan):
+        """Replace the plan and return its rows, none of which may be an old one."""
+        plan.replace()
+        rows = self._rows()
+        assert not {row["id"] for row in rows} & set(plan.removed)
+        return rows
+
+    @staticmethod
+    def _assert_not_found(response, message=None):
+        assert response.status_code == 404, response.text
+        body = response.get_json()
+        assert body["ok"] is False
+        assert body["error"]["code"] == "NOT_FOUND"
+        if message is not None:
+            assert body["error"]["message"] == message
+
+    @pytest.mark.parametrize(
+        "updates",
+        [{"weight": 99.5}, {"sets": 5}, {"max_rep_range": 10}, {"rir": 1, "rpe": 9}],
+        ids=["weight", "sets", "reps", "effort"],
+    )
+    def test_inline_edit_of_a_removed_row_is_refused_and_saves_nothing(self, client, plan, updates):
+        from routes.workout_plan import PLAN_ROW_GONE_MESSAGE
+
+        after_replacement = self._replace(plan)
+
+        response = client.post("/update_exercise", json={"id": plan.removed[0], "updates": updates})
+
+        self._assert_not_found(response, PLAN_ROW_GONE_MESSAGE)
+        assert self._rows() == after_replacement
+
+    def test_reorder_of_removed_rows_is_refused_and_saves_nothing(self, client, plan):
+        from routes.workout_plan import PLAN_ORDER_ROW_GONE_MESSAGE
+
+        after_replacement = self._replace(plan)
+
+        response = client.post("/update_exercise_order", json=[
+            {"id": plan.removed[0], "order": 41},
+            {"id": plan.removed[1], "order": 42},
+        ])
+
+        self._assert_not_found(response, PLAN_ORDER_ROW_GONE_MESSAGE)
+        assert self._rows() == after_replacement
+
+    @pytest.mark.parametrize("plan", ["starter"], indirect=True)
+    @pytest.mark.parametrize("missing_first", [True, False], ids=["missing first", "missing last"])
+    def test_reorder_naming_a_removed_row_changes_no_position(self, client, plan, missing_first):
+        """The kept rows are in the batch too. Their positions must not be saved alone."""
+        after_replacement = self._replace(plan)
+        entries = [
+            {"id": plan.kept[0], "order": 41},
+            {"id": plan.kept[1], "order": 42},
+        ]
+        entries.insert(0 if missing_first else 2, {"id": plan.removed[0], "order": 43})
+
+        response = client.post("/update_exercise_order", json=entries)
+
+        self._assert_not_found(response)
+        assert self._rows() == after_replacement
+
+    @pytest.mark.parametrize("plan", ["starter"], indirect=True)
+    def test_reorder_naming_a_row_removed_by_hand_changes_no_position(self, client, plan):
+        """The second cause in #1100 needs no replacement: one ordinary removal is enough."""
+        from utils import workout_plan_service
+
+        workout_plan_service.remove_plan_exercise(plan.removed[0])
+        before = self._rows()
+
+        response = client.post("/update_exercise_order", json=[
+            {"id": plan.removed[1], "order": 41},
+            {"id": plan.removed[0], "order": 42},
+        ])
+
+        self._assert_not_found(response)
+        assert self._rows() == before
+
+    @pytest.mark.parametrize("edit", RACED_EDITS)
+    def test_replacement_committed_between_an_edits_read_and_its_write(
+        self, client, plan, monkeypatch, edit,
+    ):
+        statement, request_for = self.RACED_EDITS[edit]
+        after_replacement = []
+        waiting = _before_statement(
+            monkeypatch, statement, lambda: after_replacement.append(self._replace(plan)),
+        )
+        url, body = request_for(plan.removed)
+
+        response = client.post(url, json=body)
+
+        assert not waiting, "The request never reached its write"
+        self._assert_not_found(response)
+        assert self._rows() == after_replacement[0]
+
+    @pytest.mark.parametrize("plan", ["starter"], indirect=True)
+    def test_link_that_reaches_one_row_of_two_links_neither(self, client, plan, monkeypatch):
+        from utils import workout_plan_service
+
+        waiting = _before_statement(
+            monkeypatch,
+            self.RACED_EDITS["link"][0],
+            lambda: workout_plan_service.remove_plan_exercise(plan.removed[1]),
+        )
+
+        response = client.post("/api/superset/link", json={"exercise_ids": plan.removed})
+
+        assert not waiting, "The request never reached its write"
+        self._assert_not_found(response)
+        [survivor] = [row for row in self._rows() if row["id"] == plan.removed[0]]
+        assert survivor["superset_group"] is None
+
+    @pytest.mark.parametrize("edit", EDITS_OF_A_REMOVED_ROW)
+    def test_every_other_edit_of_a_removed_row_is_refused(self, client, plan, edit):
+        """These already answered 404 before #1100. They must keep doing so."""
+        after_replacement = self._replace(plan)
+        url, body = self.EDITS_OF_A_REMOVED_ROW[edit](plan.removed)
+
+        response = client.post(url, json=body)
+
+        self._assert_not_found(response)
+        assert self._rows() == after_replacement
+
+    @pytest.mark.parametrize("plan", ["starter"], indirect=True)
+    def test_edits_in_a_routine_the_starter_plan_did_not_touch_are_still_saved(self, client, plan):
+        self._replace(plan)
+        first, second = plan.kept
+
+        def stored(row_id):
+            [row] = [row for row in self._rows() if row["id"] == row_id]
+            return row
+
+        def ok(response):
+            assert response.status_code == 200, response.text
+            assert response.get_json()["ok"] is True
+
+        ok(client.post("/update_exercise", json={"id": first, "updates": {"weight": 99.5}}))
+        assert stored(first)["weight"] == 99.5
+
+        ok(client.post("/update_exercise_order", json=[
+            {"id": first, "order": 42}, {"id": second, "order": 41},
+        ]))
+        assert (stored(first)["exercise_order"], stored(second)["exercise_order"]) == (42, 41)
+
+        ok(client.post("/api/superset/link", json={"exercise_ids": [first, second]}))
+        assert stored(first)["superset_group"] == stored(second)["superset_group"] is not None
+
+        ok(client.post("/api/superset/unlink", json={"exercise_id": first}))
+        assert stored(first)["superset_group"] is stored(second)["superset_group"] is None
+
+        ok(client.post("/api/execution_style", json={"exercise_id": first, "execution_style": "amrap"}))
+        assert stored(first)["execution_style"] == "amrap"
+
+        ok(client.post("/replace_exercise", json={"id": second}))
+        assert stored(second)["exercise"] != "Kept Row"

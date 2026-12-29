@@ -37,7 +37,7 @@ import {
 } from './workout-plan-media.js';
 import { showToast } from './toast.js';
 import { api } from './fetch-wrapper.js';
-import { notifyVolumeAffectingPlanChange } from './workout-plan-events.js';
+import { notifyVolumeAffectingPlanChange, reportPlanRowGone } from './workout-plan-events.js';
 
 const COUNT_FIELD_LABELS = {
     sets: 'Sets',
@@ -86,6 +86,11 @@ const tableDeps = {
  */
 export function configureWorkoutPlanTable(deps) {
     Object.assign(tableDeps, deps);
+}
+
+/** Reloads the plan list, for a module that edits a row and has no reload of its own. */
+export function reloadPlanList() {
+    return tableDeps.refreshPlan();
 }
 
 /**
@@ -681,7 +686,9 @@ async function saveEffort(row, exercise, pair) {
         showToast('Exercise updated successfully');
         tableDeps.onEffortSaved();
     } catch (error) {
-        if (error.code === 'NETWORK_ERROR') {
+        if (reportPlanRowGone(error, tableDeps.refreshPlan)) {
+            // Said and reloaded. The row is gone, so there is no value to show.
+        } else if (error.code === 'NETWORK_ERROR') {
             showToast('error', 'Could not confirm the effort update. Reload to check the saved values.');
         } else if (error.code === 'VALIDATION_ERROR') {
             showToast('warning', workoutError(error.message));
@@ -830,7 +837,9 @@ function makeTableCellEditable(cell, exercise, fieldKey) {
                 notifyVolumeAffectingPlanChange('sets-edit');
             }
         } catch (error) {
-            if (error.code === 'VALIDATION_ERROR') {
+            if (reportPlanRowGone(error, tableDeps.refreshPlan)) {
+                // Said and reloaded. The row is gone, so there is no value to show.
+            } else if (error.code === 'VALIDATION_ERROR') {
                 showToast('warning', workoutError(error.message));
             } else {
                 console.error('Error updating exercise:', error);
@@ -921,6 +930,8 @@ function initializeDragAndDrop() {
                 await new Promise(resolve => setTimeout(resolve, 50));
                 await tableDeps.refreshPlan();
             } catch (error) {
+                if (reportPlanRowGone(error, tableDeps.refreshPlan,
+                    'An exercise in this order is no longer in the plan. The order was not saved, and the list was reloaded.')) return;
                 console.error('Error updating exercise order:', error);
                 showToast(error.message || 'Failed to update exercise order', true);
                 // Refresh the table to restore original order

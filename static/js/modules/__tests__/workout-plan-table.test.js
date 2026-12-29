@@ -4,7 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../toast.js', () => ({ showToast: vi.fn() }));
 vi.mock('../fetch-wrapper.js', () => ({ api: { get: vi.fn(), post: vi.fn() } }));
-vi.mock('../workout-plan-events.js', () => ({ notifyVolumeAffectingPlanChange: vi.fn() }));
+// reportPlanRowGone (#1100) stays real: it decides what a refused row edit shows.
+vi.mock('../workout-plan-events.js', async importOriginal => ({
+    ...(await importOriginal()),
+    notifyVolumeAffectingPlanChange: vi.fn(),
+}));
 vi.mock('../workout-plan-media.js', () => ({
     initializeWorkoutPlanMedia: vi.fn(),
     appendExerciseVideoButton: vi.fn(),
@@ -414,6 +418,65 @@ describe('grouped Plan table cells', () => {
         expect(showToast).toHaveBeenCalledExactlyOnceWith(...toast);
         expect(cell(field).textContent.trim()).toBe(shown);
         expect(cell(field).hasAttribute('aria-busy')).toBe(false);
+    });
+
+    describe('an edit of a row that is no longer in the plan (#1100)', () => {
+        const GONE = 'This exercise is no longer in the plan. Nothing was saved, and the list was reloaded.';
+        const NOT_FOUND = { code: 'NOT_FOUND', message: 'This exercise is no longer in the workout plan. Nothing was saved.' };
+        let refreshPlan;
+
+        beforeEach(() => {
+            refreshPlan = vi.fn();
+            configureWorkoutPlanTable({ refreshPlan });
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+            api.post.mockRejectedValueOnce(NOT_FOUND);
+        });
+
+        function expectSaidAndReloaded(message = GONE) {
+            expect(api.post).toHaveBeenCalledTimes(1);
+            expect(showToast).toHaveBeenCalledExactlyOnceWith('warning', message);
+            expect(refreshPlan).toHaveBeenCalledTimes(1);
+        }
+
+        it.each([['sets', '4'], ['weight', '80'], ['min_rep_range', '5']])('says so and reloads after a %s edit', async (field, value) => {
+            renderRow(planRow());
+            edit(field, value).blur();
+            await flushPromises();
+            expectSaidAndReloaded();
+            expect(cell(field).hasAttribute('aria-busy')).toBe(false);
+        });
+
+        it('says so and reloads after an RIR and RPE edit', async () => {
+            renderRow(planRow({ rpe: 8 }));
+            key(edit('rpe', 9), 'Enter');
+            await flushPromises();
+            expectSaidAndReloaded();
+            checkEffort(2, 8);
+        });
+
+        it('says so and reloads after a swap, and releases the Swap button', async () => {
+            const row = renderRow(planRow());
+            await handleSwapExercise(7, 'Barbell Bench Press');
+            expectSaidAndReloaded();
+            expect(row.querySelector('.btn-swap').disabled).toBe(false);
+        });
+
+        it('says so and reloads once after a reorder', async () => {
+            const row = renderRow(planRow());
+            const { onEnd } = vi.mocked(Sortable.create).mock.calls.at(-1)[1];
+            await onEnd({ item: row });
+            expectSaidAndReloaded(
+                'An exercise in this order is no longer in the plan. The order was not saved, and the list was reloaded.');
+        });
+
+        it('leaves every other refusal with its own message and no reload', async () => {
+            api.post.mockReset().mockRejectedValueOnce({ code: 'VALIDATION_ERROR', message: 'Refused' });
+            renderRow(planRow());
+            edit('sets', '4').blur();
+            await flushPromises();
+            expect(showToast).toHaveBeenCalledExactlyOnceWith('warning', 'Refused');
+            expect(refreshPlan).not.toHaveBeenCalled();
+        });
     });
 
     it('keeps the saved pair when an older swap returns its original prescription', async () => {
