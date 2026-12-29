@@ -51,7 +51,7 @@ FORBIDDEN_NAME_PREFIXES = (".personal",)
 SIDECAR_SUFFIXES = ("-wal", "-shm", "-journal")
 
 EXPECTED_EXERCISES = 1897
-EXPECTED_BARBELL_MATCHES = 225
+EXPECTED_BARBELL_MATCHES = 224  # Rear Delt Fly now uses dumbbells (#1083).
 
 PAGES = (
     "/",
