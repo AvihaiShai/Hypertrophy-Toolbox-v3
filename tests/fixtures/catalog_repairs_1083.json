@@ -1,0 +1,146 @@
+{
+  "Rear Delt Fly": {
+    "columns": {
+      "secondary_muscle_group": {"old": "Middle-Traps", "new": null},
+      "tertiary_muscle_group": {"old": "Gluteus Maximus", "new": null},
+      "advanced_isolated_muscles": {"old": "Rear-Shoulder, Middle-Traps, Tfl", "new": "Posterior Deltoid"},
+      "equipment": {"old": "Barbell", "new": "Dumbbells"},
+      "mechanic": {"old": "isolation", "new": "Isolation"},
+      "force": {"old": "Push", "new": "Pull"},
+      "difficulty": {"old": "Intermediate", "new": "Beginner"}
+    },
+    "pairs": {"old": ["middle-traps", "rear-shoulder", "tfl"], "new": ["posterior-deltoid"]}
+  },
+  "Dumbbell Press": {
+    "columns": {
+      "tertiary_muscle_group": {"old": "Shoulders", "new": "Front-Shoulder"},
+      "movement_subpattern": {"old": null, "new": "press"},
+      "difficulty": {"old": "Intermediate", "new": "Beginner"}
+    }
+  },
+  "Bench Press": {
+    "columns": {
+      "tertiary_muscle_group": {"old": "Shoulders", "new": "Front-Shoulder"},
+      "mechanic": {"old": null, "new": "Compound"},
+      "force": {"old": null, "new": "Push"},
+      "difficulty": {"old": null, "new": "Intermediate"}
+    }
+  },
+  "Overhead Press": {
+    "columns": {
+      "primary_muscle_group": {"old": "Shoulders", "new": "Front-Shoulder"},
+      "tertiary_muscle_group": {"old": "Chest", "new": null},
+      "force": {"old": null, "new": "Push"},
+      "difficulty": {"old": null, "new": "Intermediate"}
+    }
+  },
+  "Incline Dumbbell Press": {
+    "columns": {
+      "secondary_muscle_group": {"old": "Shoulders", "new": "Front-Shoulder"},
+      "force": {"old": null, "new": "Push"},
+      "difficulty": {"old": null, "new": "Beginner"}
+    }
+  },
+  "Lateral Raise": {
+    "columns": {
+      "primary_muscle_group": {"old": "Shoulders", "new": "Middle-Shoulder"},
+      "movement_subpattern": {"old": "raise", "new": "lateral_raise"},
+      "force": {"old": null, "new": "Pull"},
+      "difficulty": {"old": null, "new": "Beginner"}
+    }
+  },
+  "Tricep Pushdown": {
+    "columns": {
+      "movement_subpattern": {"old": "extension", "new": "tricep_extension"},
+      "force": {"old": null, "new": "Push"},
+      "difficulty": {"old": null, "new": "Beginner"}
+    }
+  },
+  "Barbell Row": {
+    "columns": {
+      "primary_muscle_group": {"old": "Back", "new": "Latissimus Dorsi"},
+      "tertiary_muscle_group": {"old": "Shoulders", "new": "Rear-Shoulder"},
+      "force": {"old": null, "new": "Pull"},
+      "difficulty": {"old": null, "new": "Intermediate"}
+    }
+  },
+  "Pull Up": {
+    "columns": {
+      "primary_muscle_group": {"old": "Back", "new": "Latissimus Dorsi"},
+      "movement_subpattern": {"old": "pull", "new": "pullup"},
+      "force": {"old": null, "new": "Pull"},
+      "difficulty": {"old": null, "new": "Intermediate"}
+    }
+  },
+  "Face Pull": {
+    "columns": {
+      "primary_muscle_group": {"old": "Shoulders", "new": "Rear-Shoulder"},
+      "secondary_muscle_group": {"old": "Back", "new": "Middle-Traps"},
+      "movement_subpattern": {"old": "pull", "new": "face_pull"},
+      "force": {"old": null, "new": "Pull"},
+      "difficulty": {"old": null, "new": "Beginner"}
+    }
+  },
+  "Barbell Curl": {
+    "columns": {
+      "advanced_isolated_muscles": {"old": null, "new": "Biceps Brachii"},
+      "utility": {"old": null, "new": "Basic"},
+      "grips": {"old": null, "new": "underhand"},
+      "stabilizers": {"old": null, "new": "anterior deltoid"},
+      "synergists": {"old": null, "new": "brachialis"},
+      "movement_subpattern": {"old": "curl", "new": "bicep_curl"},
+      "force": {"old": null, "new": "Pull"},
+      "difficulty": {"old": null, "new": "Intermediate"}
+    },
+    "pairs": {"old": [], "new": ["biceps-brachii"]}
+  },
+  "Hammer Curl": {
+    "columns": {
+      "movement_subpattern": {"old": "curl", "new": "bicep_curl"},
+      "force": {"old": null, "new": "Pull"},
+      "difficulty": {"old": null, "new": "Beginner"}
+    }
+  },
+  "Squat": {
+    "columns": {
+      "movement_subpattern": {"old": "squat", "new": "bilateral_squat"},
+      "force": {"old": null, "new": "Push"},
+      "difficulty": {"old": null, "new": "Intermediate"}
+    }
+  },
+  "Romanian Deadlift": {
+    "columns": {
+      "tertiary_muscle_group": {"old": "Back", "new": "Lower Back"},
+      "force": {"old": null, "new": "Pull"},
+      "difficulty": {"old": null, "new": "Intermediate"}
+    }
+  },
+  "Leg Press": {
+    "columns": {
+      "movement_subpattern": {"old": "press", "new": "bilateral_squat"},
+      "force": {"old": null, "new": "Push"},
+      "difficulty": {"old": null, "new": "Beginner"}
+    }
+  },
+  "Leg Curl": {
+    "columns": {
+      "movement_subpattern": {"old": "curl", "new": "leg_curl"},
+      "force": {"old": null, "new": "Pull"},
+      "difficulty": {"old": null, "new": "Beginner"}
+    }
+  },
+  "Calf Raise": {
+    "columns": {
+      "movement_subpattern": {"old": "raise", "new": "calf_raise"},
+      "force": {"old": null, "new": "Push"},
+      "difficulty": {"old": null, "new": "Beginner"}
+    }
+  },
+  "Cable Fly": {
+    "columns": {
+      "secondary_muscle_group": {"old": "Shoulders", "new": "Front-Shoulder"},
+      "force": {"old": null, "new": "Push"},
+      "difficulty": {"old": null, "new": "Beginner"}
+    }
+  }
+}

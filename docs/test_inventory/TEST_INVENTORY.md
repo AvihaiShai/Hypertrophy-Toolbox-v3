@@ -15,7 +15,7 @@ Every test count in this repository's prose should link here rather than restate
 | Playwright tests (chromium) | **1441** |
 | Playwright spec files | **36** |
 | Required functional gate — `E2E Functional (Chromium)` | **1128** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **8387** across 212 files |
+| pytest collected nodes (deterministic subset) | **8398** across 212 files |
 | pytest test files (all) | **213** |
 | JS unit cases (Vitest) | **968** across 35 files |
 | Hard waits (lines containing waitForTimeout) | **70** across 14 files |
@@ -87,9 +87,9 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_calibration_integration.py` | 29 |
 | `tests/test_catalog_invariants.py` | 2 |
 | `tests/test_catalog_readers.py` | 12 |
-| `tests/test_catalog_seed.py` | 4 |
+| `tests/test_catalog_seed.py` | 6 |
 | `tests/test_catalog_seed_bootstrap.py` | 10 |
-| `tests/test_catalog_upgrade.py` | 21 |
+| `tests/test_catalog_upgrade.py` | 25 |
 | `tests/test_ci_expansion_contracts.py` | 473 |
 | `tests/test_ci_retry_report.py` | 230 |
 | `tests/test_compiled_css_drift_gate_contracts.py` | 3 |
@@ -185,7 +185,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_pattern_coverage.py` | 24 |
 | `tests/test_phase3_features.py` | 19 |
 | `tests/test_plan_edit_receipts.py` | 52 |
-| `tests/test_plan_generator.py` | 112 |
+| `tests/test_plan_generator.py` | 113 |
 | `tests/test_plan_generator_eligibility.py` | 7 |
 | `tests/test_plan_generator_refactor_contracts.py` | 14 |
 | `tests/test_plan_history_calibration.py` | 27 |
@@ -228,8 +228,8 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_routine_labels.py` | 41 |
 | `tests/test_routine_log_privacy.py` | 17 |
 | `tests/test_routine_review.py` | 50 |
-| `tests/test_routine_review_evaluation.py` | 75 |
-| `tests/test_routine_review_mappings.py` | 23 |
+| `tests/test_routine_review_evaluation.py` | 77 |
+| `tests/test_routine_review_mappings.py` | 25 |
 | `tests/test_routine_review_owner_check.py` | 16 |
 | `tests/test_routine_review_routes.py` | 47 |
 | `tests/test_run_check.py` | 35 |

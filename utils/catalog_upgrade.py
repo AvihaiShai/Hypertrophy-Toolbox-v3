@@ -52,6 +52,7 @@ logger = get_logger()
 SHIPPED_CATALOG_HASHES = (
     "2a10d572a42ea92e958fca1b8b0431256ac413950ec682cfc6eb4bb86f08ac50",  # a3121bfd
     "101f498f9f3ca06c503d67d6845c96a263e370390b31e43492435d5e96053be3",  # 71eaaeaf
+    "1e1774c45c4a1d630797798297f028ec9068d4da850db53757fe93193dac7977",  # catalog repairs, issue 1083
 )
 
 CATALOG_VERSION = 1

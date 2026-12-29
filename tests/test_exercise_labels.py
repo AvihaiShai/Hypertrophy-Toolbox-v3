@@ -542,6 +542,8 @@ def test_calculation_labels_match_410cf9a9(catalog_db_path):
         token for row in rows
         for token in re.split("[,;]", row["advanced_isolated_muscles"] or "")
     )
+    # #1083 removed this CSV from the seed. Existing installations still read it.
+    details.update("Rear-Shoulder, Middle-Traps, Tfl".split(","))
     equipment = {row["equipment"] for row in rows}
     actual = {}
     for domain, vocab, values in (
@@ -568,6 +570,7 @@ def test_calculation_labels_match_410cf9a9(catalog_db_path):
         ("equipment", "Bosu_Ball", "bosu ball"),
         ("equipment", "Medicine_Ball", "medicine ball"),
         ("detail", "traps-middle", "middle-trapezius"),
+        ("detail", "biceps-brachii", "Biceps Brachii"),
     ):
         expected[domain][identity] = sorted([*expected[domain][identity], spelling])
     assert actual == expected

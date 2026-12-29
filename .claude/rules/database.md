@@ -88,6 +88,14 @@ tests and explicit empty-schema initialization remain empty. Where the catalog's
 values came from is recorded in `docs/product/CATALOG_PROVENANCE.md`; a change to
 seed values adds a line to its "Later changes" section.
 
+For an approved seed repair, start with an isolated copy of the current shipped
+seed. Never use a live database or a personal backup. Check the expected old
+values before applying the approved changes in one transaction. Commit, run
+`VACUUM`, check integrity and foreign keys, then compare the schema and every
+table with the original. Publish only the exact approved differences. Keep all
+released content hashes in order and append one for the final seed. Replace
+that unreleased hash if the seed changes during review.
+
 On corruption, `_attempt_database_recovery()` quarantines the bad file as
 `<name>.corrupted_<timestamp>` (`QUARANTINE_MARKER` / `QUARANTINE_STAMP_FORMAT` in
 `utils/database.py`) and a fresh empty DB is created on next init. `utils/auto_backup.py` reads the

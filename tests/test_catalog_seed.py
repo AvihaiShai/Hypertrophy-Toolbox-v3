@@ -11,8 +11,8 @@ from utils.schema_registry import OWNED_TABLES_DROP_ORDER
 
 CATALOG_TABLES = {"exercises", "exercise_isolated_muscles"}
 EXPECTED_CATALOGS = {
-    "exercises": (1897, "7ffde34d5cc3f22c"),
-    "exercise_isolated_muscles": (1598, "8335911c7f5f99e6"),
+    "exercises": (1897, "52626634f10f9e34"),
+    "exercise_isolated_muscles": (1597, "f7906a9de40398d8"),
 }
 
 
@@ -116,3 +116,47 @@ def test_seed_has_no_recoverable_user_pages_or_sequence_state():
             if row[0] in OWNED_TABLES_DROP_ORDER
         }
         assert owned_sequences == set()
+
+
+def test_approved_catalog_repairs():
+    from tests.catalog_repairs import REPAIRS
+
+    changes = [item for repair in REPAIRS.values() for item in repair["columns"].items()]
+    assert len(REPAIRS) == 18
+    assert len(changes) == 70
+    assert all(change["old"] != change["new"] for _, change in changes)
+    assert sum(column == "movement_subpattern" for column, _ in changes) == 11
+    pairs = [repair["pairs"] for repair in REPAIRS.values() if "pairs" in repair]
+    assert sum(len(set(pair["old"]) - set(pair["new"])) for pair in pairs) == 3
+    assert sum(len(set(pair["new"]) - set(pair["old"])) for pair in pairs) == 2
+
+    with _connect_seed() as connection:
+        connection.row_factory = sqlite3.Row
+        for name, repair in REPAIRS.items():
+            row = connection.execute("SELECT * FROM exercises WHERE exercise_name = ?", (name,)).fetchone()
+            for column, change in repair["columns"].items():
+                assert row[column] == change["new"], (name, column)
+            if "pairs" in repair:
+                muscles = connection.execute(
+                    "SELECT muscle FROM exercise_isolated_muscles WHERE exercise_name = ? ORDER BY muscle", (name,)
+                )
+                assert [item[0] for item in muscles] == repair["pairs"]["new"]
+
+
+def test_seed_uses_reviewed_muscles_difficulties_and_subpatterns():
+    from tests.catalog_repairs import REPAIRS
+    from utils.movement_patterns import MovementSubpattern
+
+    allowed = {pattern.value for pattern in MovementSubpattern}
+    with _connect_seed() as connection:
+        rows = connection.execute(
+            "SELECT exercise_name, movement_subpattern, difficulty, utility, "
+            "primary_muscle_group, secondary_muscle_group, tertiary_muscle_group FROM exercises"
+        ).fetchall()
+
+    assert {row[0] for row in rows if not (row[3] or "").strip()} == set(REPAIRS) - {
+        "Rear Delt Fly", "Dumbbell Press", "Barbell Curl",
+    }
+    assert [name for name, sub, *_ in rows if sub is not None and sub not in allowed] == []
+    assert [row[0] for row in rows if not (row[2] or "").strip()] == []
+    assert [row[0] for row in rows if {"Shoulders", "Back"}.intersection(row[4:])] == []

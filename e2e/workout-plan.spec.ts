@@ -3548,7 +3548,7 @@ const UNGROUPED_TEXT: Record<string, {
       ['Tertiary Muscle', 'N/A'],
       ['Isolated Muscles', 'N/A'],
     ],
-    movement: [['Movement Pattern', 'upper_isolation'], ['Movement Subpattern', 'curl']],
+    movement: [['Movement Pattern', 'upper_isolation'], ['Movement Subpattern', 'bicep_curl']],
     supporting: [['Stabilizers', 'N/A'], ['Synergists', 'N/A']],
   },
 };

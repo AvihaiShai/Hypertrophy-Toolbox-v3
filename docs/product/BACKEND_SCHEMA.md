@@ -42,7 +42,7 @@ its schema could in principle have drifted from what the initializers build; it 
 Path B is the one a user's database is actually created by: `app.py` calls
 `bootstrap_runtime_database()` (which copies the seed when `DB_FILE` is missing) before
 `run_all_initializers()`. Path B's database also arrives populated — 1,897 catalog exercises
-and 1,598 isolated-muscle rows — while every user-owned table starts empty. The initializers add
+and 1,597 isolated-muscle rows — while every user-owned table starts empty. The initializers add
 `catalog_version` and `reset_generation` to the shipped tables.
 
 ### Two objects that neither path creates
@@ -282,7 +282,7 @@ that lacks them.
 #### `exercise_isolated_muscles`
 
 Normalized expansion of `exercises.advanced_isolated_muscles` — one row per exercise/muscle
-pair, muscle stored lowercase. 1,598 rows in the seed.
+pair, muscle stored lowercase. 1,597 rows in the seed.
 
 | Column | Type | Null | Default |
 |---|---|---|---|

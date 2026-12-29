@@ -12,7 +12,9 @@ edited catalog row or an exercise the trainee created is never credited by a
 nearby rule. Each fingerprint names the public catalog its values were taken
 from: ``"reference"`` is ``data/catalog.seed.db`` after the full schema
 initialization, ``"e2e_fixture"`` is the initialized
-``e2e/fixtures/database.visual.seed.db``. Matching ignores ``catalog``; the
+``e2e/fixtures/database.visual.seed.db``. The frozen catalogs
+"before_1083" and "upgraded_1083" preserve the prior rows before and after
+refreshing only their subpatterns. Matching ignores ``catalog``; the
 content hash covers it.
 
 This module is pure data. Importing it reads no file and touches no database.
@@ -31,12 +33,12 @@ from utils.volume_taxonomy import BASIC_MUSCLE_GROUPS
 
 Role = Literal["direct", "indirect", "zero", "unknown"]
 Remaining = Literal["zero", "unknown"]
-CatalogName = Literal["reference", "e2e_fixture"]
+CatalogName = Literal["reference", "e2e_fixture", "before_1083", "upgraded_1083"]
 FamilyKey = tuple[str | None, str | None, str | None]
 
 ROLES: tuple[Role, ...] = ("direct", "indirect", "zero", "unknown")
 REMAINDERS: tuple[Remaining, ...] = ("zero", "unknown")
-CATALOGS: tuple[CatalogName, ...] = ("reference", "e2e_fixture")
+CATALOGS: tuple[CatalogName, ...] = ("reference", "e2e_fixture", "before_1083", "upgraded_1083")
 FINGERPRINT_FIELDS = (
     "primary",
     "secondary",
@@ -354,7 +356,14 @@ EXACT: Mapping[str, ExactEntry] = MappingProxyType(
                 ),
                 remaining="zero",
                 fingerprints=(
-                    _fp("Back", "Biceps", "Shoulders", "Barbell", "Compound", None, "horizontal_pull", "row"),
+                    _fp(
+                        "Latissimus Dorsi", "Biceps", "Rear-Shoulder", "Barbell", "Compound",
+                        None, "horizontal_pull", "row",
+                    ),
+                    _fp(
+                        "Back", "Biceps", "Shoulders", "Barbell", "Compound",
+                        None, "horizontal_pull", "row", catalog="before_1083",
+                    ),
                 ),
                 source=_BASIS
                 + (
@@ -369,7 +378,14 @@ EXACT: Mapping[str, ExactEntry] = MappingProxyType(
                 roles=_roles(direct=("Chest",), indirect=("Triceps", "Front-Shoulder")),
                 remaining="zero",
                 fingerprints=(
-                    _fp("Chest", "Triceps", "Shoulders", "Barbell", None, None, "horizontal_push", "press"),
+                    _fp(
+                        "Chest", "Triceps", "Front-Shoulder", "Barbell", "Compound",
+                        None, "horizontal_push", "press",
+                    ),
+                    _fp(
+                        "Chest", "Triceps", "Shoulders", "Barbell", None,
+                        None, "horizontal_push", "press", catalog="before_1083",
+                    ),
                 ),
                 source=_BASIS
                 + (
@@ -383,7 +399,14 @@ EXACT: Mapping[str, ExactEntry] = MappingProxyType(
                 roles=_roles(direct=("Chest",), indirect=("Front-Shoulder",)),
                 remaining="zero",
                 fingerprints=(
-                    _fp("Chest", "Shoulders", None, "Cables", "Isolation", None, "horizontal_push", "fly"),
+                    _fp(
+                        "Chest", "Front-Shoulder", None, "Cables", "Isolation",
+                        None, "horizontal_push", "fly",
+                    ),
+                    _fp(
+                        "Chest", "Shoulders", None, "Cables", "Isolation",
+                        None, "horizontal_push", "fly", catalog="before_1083",
+                    ),
                 ),
                 source=_BASIS
                 + (
@@ -398,8 +421,16 @@ EXACT: Mapping[str, ExactEntry] = MappingProxyType(
                 remaining="zero",
                 fingerprints=(
                     _fp(
-                        "Chest", "Triceps", "Shoulders",
-                        "Dumbbells", "Compound", "Basic", "horizontal_push", None,
+                        "Chest", "Triceps", "Front-Shoulder", "Dumbbells", "Compound",
+                        "Basic", "horizontal_push", "press",
+                    ),
+                    _fp(
+                        "Chest", "Triceps", "Shoulders", "Dumbbells", "Compound",
+                        "Basic", "horizontal_push", "press", catalog="upgraded_1083",
+                    ),
+                    _fp(
+                        "Chest", "Triceps", "Shoulders", "Dumbbells", "Compound",
+                        "Basic", "horizontal_push", None, catalog="before_1083",
                     ),
                 ),
                 source=_BASIS
@@ -416,7 +447,18 @@ EXACT: Mapping[str, ExactEntry] = MappingProxyType(
                 ),
                 remaining="zero",
                 fingerprints=(
-                    _fp("Shoulders", "Back", None, "Cables", "Isolation", None, "horizontal_pull", "pull"),
+                    _fp(
+                        "Rear-Shoulder", "Middle-Traps", None, "Cables", "Isolation",
+                        None, "horizontal_pull", "face_pull",
+                    ),
+                    _fp(
+                        "Shoulders", "Back", None, "Cables", "Isolation",
+                        None, "horizontal_pull", "face_pull", catalog="upgraded_1083",
+                    ),
+                    _fp(
+                        "Shoulders", "Back", None, "Cables", "Isolation",
+                        None, "horizontal_pull", "pull", catalog="before_1083",
+                    ),
                 ),
                 source=_BASIS
                 + (
@@ -433,8 +475,12 @@ EXACT: Mapping[str, ExactEntry] = MappingProxyType(
                 remaining="zero",
                 fingerprints=(
                     _fp(
-                        "Chest", "Shoulders", "Triceps",
-                        "Dumbbells", "Compound", None, "horizontal_push", "press",
+                        "Chest", "Front-Shoulder", "Triceps", "Dumbbells", "Compound",
+                        None, "horizontal_push", "press",
+                    ),
+                    _fp(
+                        "Chest", "Shoulders", "Triceps", "Dumbbells", "Compound",
+                        None, "horizontal_push", "press", catalog="before_1083",
                     ),
                 ),
                 source=_BASIS
@@ -448,7 +494,18 @@ EXACT: Mapping[str, ExactEntry] = MappingProxyType(
                 roles=_roles(direct=("Middle-Shoulder",), indirect=("Traps",), zero=("Front-Shoulder",)),
                 remaining="zero",
                 fingerprints=(
-                    _fp("Shoulders", None, None, "Dumbbells", "Isolation", None, "upper_isolation", "raise"),
+                    _fp(
+                        "Middle-Shoulder", None, None, "Dumbbells", "Isolation",
+                        None, "upper_isolation", "lateral_raise",
+                    ),
+                    _fp(
+                        "Shoulders", None, None, "Dumbbells", "Isolation",
+                        None, "upper_isolation", "lateral_raise", catalog="upgraded_1083",
+                    ),
+                    _fp(
+                        "Shoulders", None, None, "Dumbbells", "Isolation",
+                        None, "upper_isolation", "raise", catalog="before_1083",
+                    ),
                 ),
                 source=_BASIS
                 + (
@@ -468,8 +525,12 @@ EXACT: Mapping[str, ExactEntry] = MappingProxyType(
                 remaining="zero",
                 fingerprints=(
                     _fp(
-                        "Shoulders", "Triceps", "Chest",
-                        "Barbell", "Compound", None, "vertical_push", "press",
+                        "Front-Shoulder", "Triceps", None, "Barbell", "Compound",
+                        None, "vertical_push", "press",
+                    ),
+                    _fp(
+                        "Shoulders", "Triceps", "Chest", "Barbell", "Compound",
+                        None, "vertical_push", "press", catalog="before_1083",
                     ),
                 ),
                 source=_BASIS
@@ -507,7 +568,18 @@ EXACT: Mapping[str, ExactEntry] = MappingProxyType(
                 roles=_roles(direct=("Biceps",), unknown=("Forearms",)),
                 remaining="zero",
                 fingerprints=(
-                    _fp("Biceps", None, None, "Barbell", "Isolation", None, "upper_isolation", "curl"),
+                    _fp(
+                        "Biceps", None, None, "Barbell", "Isolation",
+                        "Basic", "upper_isolation", "bicep_curl",
+                    ),
+                    _fp(
+                        "Biceps", None, None, "Barbell", "Isolation",
+                        None, "upper_isolation", "bicep_curl", catalog="upgraded_1083",
+                    ),
+                    _fp(
+                        "Biceps", None, None, "Barbell", "Isolation",
+                        None, "upper_isolation", "curl", catalog="before_1083",
+                    ),
                 ),
                 source=_BASIS
                 + (

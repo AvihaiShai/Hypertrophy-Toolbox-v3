@@ -27,6 +27,7 @@ from typing import Any
 import pytest
 
 import utils.config
+from scripts.evaluate_routine_review import historical_rows
 from tests.routine_review_support import (
     FINGERPRINT_COLUMNS,
     FIXTURES,
@@ -56,7 +57,7 @@ from utils.schema_registry import run_all_initializers
 from utils.volume_taxonomy import BASIC_MUSCLE_GROUPS, COARSE_TO_BASIC, canonical_pst
 
 ROLES = {"direct", "indirect", "zero", "unknown"}
-CATALOGS = {"reference", "e2e_fixture"}
+CATALOGS = {"reference", "e2e_fixture", "before_1083", "upgraded_1083"}
 SIGNED_EXACT = (*STAPLES, "Weighted Pull Ups", "Barbell Curl")
 # Every exercise whose credits a browser test asserts on real data (Plan v2 D8).
 E2E_REAL_DATA_EXERCISES = ("Bench Press", "Weighted Pull Ups", "Barbell Curl")
@@ -227,7 +228,12 @@ def test_every_fingerprint_names_a_public_catalog_and_each_exercise_keeps_a_refe
 
 
 def test_each_fingerprint_equals_its_named_catalog_row(reference_rows, e2e_rows):
-    catalogs = {"reference": reference_rows, "e2e_fixture": e2e_rows}
+    catalogs = {
+        "reference": reference_rows,
+        "e2e_fixture": e2e_rows,
+        "before_1083": historical_rows(reference_rows),
+        "upgraded_1083": historical_rows(reference_rows, upgraded=True),
+    }
     wrong: list[tuple[Any, ...]] = []
     for label, name, fingerprints in _fingerprint_holders():
         for fingerprint in fingerprints:
@@ -404,3 +410,37 @@ def test_the_shipped_utility_decisions_match_the_labels(reference_rows):
 
     excluded = {item["exercise"] for item in data["excluded"]}
     assert {name: "excluded" if name in excluded else "counted" for name in names} == labels
+
+
+def test_only_the_nine_approved_fingerprint_sets_changed_since_5743e74b():
+    # Restore the previous reference tag and compare the entire canonical mapping,
+    # including every basis-d staple, independently of the evaluation classifier.
+    data = to_canonical(SHIPPED_MAPPINGS)
+    refreshed = {"Dumbbell Press", "Lateral Raise", "Face Pull", "Barbell Curl"}
+    for name in (*STAPLES, "Barbell Curl"):
+        entry = data["exact"][name]
+        tags = ["reference", "before_1083"]
+        if name in refreshed:
+            tags.insert(1, "upgraded_1083")
+        assert [fp["catalog"] for fp in entry["fingerprints"]] == tags
+        entry["fingerprints"] = [{**entry["fingerprints"][-1], "catalog": "reference"}]
+    assert canonical_sha256(data) == "a24d21962fadbf505bc532b8b5102b8d0cfe3be2cfe04898ab28911bacc42e4c"
+
+
+def test_all_three_catalog_states_give_identical_reviewed_credits(reference_rows):
+    def review(rows):
+        plan = [
+            review_row(name, rows[name], row_id=i)
+            for i, name in enumerate((*STAPLES, "Barbell Curl"), 1)
+        ]
+        result = review_rows(plan, scope=None, mappings=SHIPPED_MAPPINGS)
+        for muscle in result["muscles"]:
+            for part in muscle["contributions"]:
+                assert part["credits"] == {"direct": 3, "indirect": 1.5, "unknown": 0}[part["role"]]
+        assert len(result["exercises"]) == 9
+        assert all(item["resolution"] == "exact" for item in result["exercises"])
+        return result
+
+    assert review(reference_rows) == review(historical_rows(reference_rows)) == review(
+        historical_rows(reference_rows, upgraded=True)
+    )
