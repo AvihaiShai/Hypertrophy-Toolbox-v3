@@ -119,7 +119,7 @@ class TestWorkoutPlanFilterValues:
         assert fetch_filter_values("advanced_isolated_muscles") == [
             "erector-spinae", "lowerback", "mid-lower-pectoralis", "traps-middle",
         ]
-        assert fetch_filter_values("equipment") == ["Bosu_Ball", "Medicine_Ball", "Smith_Machine"]
+        assert fetch_filter_values("equipment") == ["BOSU Ball", "Medicine Ball", "Smith Machine"]
 
     def test_picker_marks_direct_roles_and_distinct_group_choices(self):
         role, detail = "tertiary_muscle_group", "advanced_isolated_muscles"

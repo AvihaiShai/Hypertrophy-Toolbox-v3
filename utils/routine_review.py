@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from utils.database import DatabaseHandler
+from utils.exercise_labels import FILTER_VOCABULARIES
 from utils.movement_patterns import derive_missing_patterns
 from utils.routine_review_mappings import (
     FINGERPRINT_FIELDS,
@@ -82,16 +83,26 @@ def row_fingerprint_values(row: Mapping[str, Any]) -> tuple[object, ...]:
     return tuple(_stored(row.get(FINGERPRINT_COLUMNS[field])) for field in FINGERPRINT_FIELDS)
 
 
-def _differing_fields(values: Sequence[object], fingerprint: CatalogFingerprint) -> list[str]:
+def _comparison_value(field: str, value: object) -> object:
+    """Resolve only catalog aliases. Calculation groups would admit unreviewed roles."""
+    value = _stored(value)
+    vocabulary = FILTER_VOCABULARIES.get(FINGERPRINT_COLUMNS[field])
+    if vocabulary and isinstance(value, str):
+        return vocabulary.display(value)
+    return value
+
+
+def differing_fingerprint_fields(values: Sequence[object], fingerprint: CatalogFingerprint) -> list[str]:
+    """Compare the row and reviewed evidence without changing either stored spelling."""
     return [
         field
-        for field, current, stored in zip(FINGERPRINT_FIELDS, values, fingerprint.values())
-        if current != stored
+        for field, current, stored in zip(FINGERPRINT_FIELDS, values, fingerprint.values(), strict=True)
+        if _comparison_value(field, current) != _comparison_value(field, stored)
     ]
 
 
 def _matches(values: Sequence[object], fingerprints: Iterable[CatalogFingerprint]) -> bool:
-    return any(tuple(values) == fingerprint.values() for fingerprint in fingerprints)
+    return any(not differing_fingerprint_fields(values, fingerprint) for fingerprint in fingerprints)
 
 
 def resolve_roles(row: Mapping[str, Any], mappings: RoutineReviewMappings = SHIPPED_MAPPINGS) -> RoleResolution:
@@ -120,8 +131,8 @@ def resolve_roles(row: Mapping[str, Any], mappings: RoutineReviewMappings = SHIP
 
     mismatch: tuple[str, ...] = ()
     if stored:
-        closest = min(stored, key=lambda fingerprint: len(_differing_fields(values, fingerprint)))
-        mismatch = tuple(_differing_fields(values, closest))
+        differences = (differing_fingerprint_fields(values, fp) for fp in stored)
+        mismatch = tuple(min(differences, key=len))
     return RoleResolution("none", {}, None, None, mismatch)
 
 

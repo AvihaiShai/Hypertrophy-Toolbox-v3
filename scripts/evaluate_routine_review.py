@@ -495,6 +495,8 @@ def labels_template(
     awaiting ``counted`` or ``excluded``). ``exercise_details`` never shows a
     catalog muscle column.
     """
+    from utils.exercise_labels import CATALOG_EQUIPMENT
+
     names = [*staples, *(item["name"] for item in judged_set["exercises"])]
     utility = list(judged_set["utility_candidates"])
     if len(set(names)) != len(names):
@@ -504,12 +506,11 @@ def labels_template(
         raise ValueError(f"Not in the catalog: {missing}")
     for item in judged_set["exercises"]:
         row = catalog[item["name"]]
-        current = (
-            _text(row.get("equipment")),
-            bucket_key(row.get("movement_pattern")),
-            _text(row.get("movement_subpattern")),
-        )
-        if current != (item["equipment"], item["movement_pattern"], item["movement_subpattern"]):
+        if (
+            CATALOG_EQUIPMENT.display(_text(row.get("equipment"))) != CATALOG_EQUIPMENT.display(item["equipment"])
+            or bucket_key(row.get("movement_pattern")) != item["movement_pattern"]
+            or _text(row.get("movement_subpattern")) != item["movement_subpattern"]
+        ):
             raise ValueError(f"The catalog no longer matches the judged set for {item['name']!r}.")
     return {
         "instructions": LABEL_INSTRUCTIONS,
@@ -1047,8 +1048,7 @@ def generated_plan_coverage(
 
 def older_catalog_drift(e2e: Mapping[str, Mapping[str, Any]], mappings: Any) -> dict[str, Any]:
     """Shipped exact entries and family members that match no stored fingerprint on the E2E-fixture catalog."""
-    from utils.routine_review import row_fingerprint_values
-    from utils.routine_review_mappings import FINGERPRINT_FIELDS as FIELDS
+    from utils.routine_review import differing_fingerprint_fields, row_fingerprint_values
 
     holders = [(name, entry.fingerprints) for name, entry in mappings.exact.items()]
     holders += [(name, fingerprints) for family in mappings.families for name, fingerprints in family.members.items()]
@@ -1061,14 +1061,10 @@ def older_catalog_drift(e2e: Mapping[str, Mapping[str, Any]], mappings: Any) -> 
             absent += 1
             continue
         values = row_fingerprint_values(row)
-        if any(values == fingerprint.values() for fingerprint in fingerprints):
-            continue
-        unmatched += 1
-
-        def differing(fingerprint: Any) -> list[str]:
-            return [field for field, a, b in zip(FIELDS, values, fingerprint.values()) if a != b]
-
-        fields.update(differing(min(fingerprints, key=lambda fingerprint: len(differing(fingerprint)))))
+        closest = min((differing_fingerprint_fields(values, fp) for fp in fingerprints), key=len)
+        if closest:
+            unmatched += 1
+            fields.update(closest)
     return {"holders": len(holders), "unmatched": unmatched, "absent": absent, "fields": dict(fields)}
 
 

@@ -256,8 +256,8 @@
     "total_tests": 1441
   },
   "pytest": {
-    "collected_deterministic": 8372,
-    "deterministic_files": 211,
+    "collected_deterministic": 8387,
+    "deterministic_files": 212,
     "environment_dependent_files": [
       {
         "file": "tests/test_guard_destructive_command.py",
@@ -324,6 +324,10 @@
       {
         "file": "tests/test_catalog_invariants.py",
         "tests": 2
+      },
+      {
+        "file": "tests/test_catalog_readers.py",
+        "tests": 12
       },
       {
         "file": "tests/test_catalog_seed.py",
@@ -887,7 +891,7 @@
       },
       {
         "file": "tests/test_routine_review.py",
-        "tests": 47
+        "tests": 50
       },
       {
         "file": "tests/test_routine_review_evaluation.py",
@@ -1114,7 +1118,7 @@
         "tests": 41
       }
     ],
-    "total_files": 212
+    "total_files": 213
   },
   "schema_version": 2,
   "vitest": {

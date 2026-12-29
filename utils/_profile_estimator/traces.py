@@ -14,6 +14,7 @@ from __future__ import annotations
 from typing import Any, Optional
 
 from utils._profile_estimator.core_math import imperial_load_grid
+from utils.exercise_labels import CATALOG_EQUIPMENT
 from utils.measurement_units import display_number, load_in_units
 from utils.normalization import normalize_equipment
 
@@ -78,7 +79,7 @@ def _format_rounding_label(
         step, floor = imperial_load_grid(eq, tier, load_in_units(raw_kg, system))
         basis = "per hand, " if eq == "Dumbbells" else ""
         minimum = f", {floor:g} lb minimum" if floor > step else ""
-        return f"{eq or 'Equipment'} ({basis}{step:g} lb increments{minimum})"
+        return f"{CATALOG_EQUIPMENT.display(eq) or 'Equipment'} ({basis}{step:g} lb increments{minimum})"
     if eq in {"Barbell", "Trapbar", "Smith_Machine", "Plate"}:
         return "barbell (1.25 kg increments)"
     if eq == "Dumbbells":
@@ -696,7 +697,7 @@ def _build_related_learned_trace(
                 "detail": (
                     f"{preset_key.title()} preset for {target_tier} tier "
                     f"(RIR {preset['rir']}, RPE {preset['rpe']}, {preset['pct_1rm']:.0%} e1RM), then rounded for "
-                    f"{normalize_equipment(equipment) or 'equipment'} from "
+                    f"{CATALOG_EQUIPMENT.display(normalize_equipment(equipment)) or 'equipment'} from "
                     f"{_trace_load(pre_round_weight, system, 2)}."
                 ),
             },

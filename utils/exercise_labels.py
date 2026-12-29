@@ -62,14 +62,20 @@ _ROLE_NAMES = [
     *MUSCLE_GROUPS, "Abs/Core", "Back", "Core", "Rotator Cuff", "Shoulders",
     "Unassigned", "Upper Chest", "Upper Traps",
 ]
-MUSCLES = Vocabulary("muscle", _ROLE_NAMES, [*MUSCLE_ALIAS.items(), ("Erectors", "Lower Back")])
+MUSCLES = Vocabulary(
+    "muscle", _ROLE_NAMES,
+    [*MUSCLE_ALIAS.items(), ("Erectors", "Lower Back"), ("Erector Spinae", "Lower Back")],
+)
 
 _EQUIPMENT_NAMES = (
     "Band", "Barbell", "Bodyweight", "Bosu_Ball", "Cables", "Cardio", "Dumbbells",
     "Kettlebells", "Machine", "Medicine_Ball", "Plate", "Recovery", "Smith_Machine",
     "Stretches", "Trapbar", "Trx", "Vitruvian", "Yoga",
 )
-_EQUIPMENT_ALIASES = [*EQUIPMENT_SYNONYMS.items(), ("kettlebell", "Kettlebells")]
+_EQUIPMENT_ALIASES = [
+    *EQUIPMENT_SYNONYMS.items(), ("kettlebell", "Kettlebells"),
+    ("BOSU Ball", "Bosu_Ball"), ("Medicine Ball", "Medicine_Ball"),
+]
 EQUIPMENT = Vocabulary("equipment", _EQUIPMENT_NAMES, _EQUIPMENT_ALIASES)
 
 _DETAIL_NAMES = ADVANCED_SET | {
@@ -86,6 +92,7 @@ _DETAIL_ALIASES = [
     ("inner-quadriceps", "inner-quadricep"), ("outer-quadriceps", "outer-quadricep"),
     ("lower-traps", "lower-trapezius"), ("upper-traps", "upper-trapezius"),
     ("Traps (mid-back)", "traps-middle"), ("middle-traps", "traps-middle"), ("traps-(mid-back)", "traps-middle"),
+    ("middle-trapezius", "traps-middle"),
     ("mid-and-lower-chest", "mid-lower-pectoralis"), ("rear-delts", "posterior-deltoid"),
     ("rear-shoulder", "posterior-deltoid"), ("triceps-brachi", "triceps-brachii"),
 ]
@@ -99,12 +106,16 @@ CATALOG_ROLES = Vocabulary(
 )
 CATALOG_ISOLATED = Vocabulary(
     "isolated", _DETAIL_NAMES | {"erector-spinae"},
-    [*_DETAIL_ALIASES, ("middle-trapezius", "traps-middle"),
-     ("mid-and-lower-pectoralis", "mid-lower-pectoralis")],
+    [*_DETAIL_ALIASES, ("mid-and-lower-pectoralis", "mid-lower-pectoralis")],
 )
+# Keep the estimator and generator keys, including every alias, behind the display names.
+_EQUIPMENT_CAPTIONS = {
+    "Smith_Machine": "Smith Machine", "Medicine_Ball": "Medicine Ball",
+    "Bosu_Ball": "BOSU Ball", "Trx": "TRX",
+}
 CATALOG_EQUIPMENT = Vocabulary(
-    "equipment", _EQUIPMENT_NAMES,
-    [*_EQUIPMENT_ALIASES, ("BOSU Ball", "Bosu_Ball"), ("Medicine Ball", "Medicine_Ball")],
+    "equipment", [_EQUIPMENT_CAPTIONS.get(name, name) for name in EQUIPMENT.names],
+    [(alias, _EQUIPMENT_CAPTIONS.get(name, name)) for alias, name in EQUIPMENT.spellings.items()],
 )
 
 
