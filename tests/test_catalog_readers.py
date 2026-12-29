@@ -148,9 +148,12 @@ def _volume(mode):
 def _training_results(db, rows):
     results = {}
     for counting, contribution in product(CountingMode, ContributionMode):
-        modes = dict(counting_mode=counting, contribution_mode=contribution, full_precision=True)
-        results["weekly", counting, contribution] = calculate_weekly_summary(**modes)
-        results["session", counting, contribution] = calculate_session_summary(**modes)
+        results["weekly", counting, contribution] = calculate_weekly_summary(
+            counting_mode=counting, contribution_mode=contribution, full_precision=True,
+        )
+        results["session", counting, contribution] = calculate_session_summary(
+            counting_mode=counting, contribution_mode=contribution, full_precision=True,
+        )
     results["isolated"] = calculate_isolated_muscles_stats()
     for mode in ("basic", "advanced"):
         results[mode] = _volume(mode)
