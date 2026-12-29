@@ -6648,3 +6648,72 @@ test.describe('Add Exercise waits for the selected exercise estimate (#1097)', (
     });
   });
 });
+
+test.describe('An edit of a row that is no longer in the plan (#1100)', () => {
+  const GONE = 'This exercise is no longer in the plan. Nothing was saved, and the list is reloading.';
+  const REFUSED = '(update_exercise|replace_exercise)';
+  test.use({
+    consoleAllowlist: { expected: [
+      {
+        match: 'Failed to load resource: the server responded with a status of 404 (NOT FOUND)',
+        reason: 'Chromium reports the refused edit of a row that another tab removed',
+      },
+      {
+        match: new RegExp('^\\[req_[0-9a-z_]+\\] API Error: \\{url: /' + REFUSED + ', method: POST, status: 404, error: Object\\}$'),
+        reason: 'fetch-wrapper.js reports the 404 for the row that is gone',
+      },
+      {
+        match: new RegExp('^\\[req_[0-9a-z_]+\\] API Error \\(final\\): \\{url: /' + REFUSED + ', method: POST, error: Object\\}$'),
+        reason: 'fetch-wrapper.js reports the final failure for the same 404',
+      },
+    ] },
+  });
+
+  /** One Squat row on a loaded Plan page. The page keeps showing it whatever the server does next. */
+  async function pageWithOneRow(page: Page) {
+    await resetWorkoutPlan(page);
+    await addPlanRow(page.request, ROUTINE_A, SQUAT);
+    const [squat] = await planData(page.request);
+    await loadPlan(page);
+    await expect(planRow(page, squat.id)).toBeVisible();
+    return squat;
+  }
+
+  test('an inline edit after Clear Plan from another tab is refused, says so and reloads the list', async ({ page }) => {
+    const squat = await pageWithOneRow(page);
+    // The other tab: the same browser context clears the plan. This page is not told.
+    await resetWorkoutPlan(page);
+    await expect(planRow(page, squat.id)).toBeVisible();
+
+    const field = planRow(page, squat.id).locator('[data-field="sets"]');
+    await field.getByRole('button').click();
+    const editor = field.getByRole('spinbutton');
+    await editor.fill('4');
+    const update = page.waitForResponse(response => new URL(response.url()).pathname === '/update_exercise');
+    await editor.press('Enter');
+
+    expect((await update).status()).toBe(404);
+    await expectToast(page, GONE);
+    await expect(planRows(page)).toHaveCount(0);
+    expect(await planData(page.request)).toEqual([]);
+  });
+
+  test('a swap after a Backup Restore from another tab is refused and the restored row is shown unchanged', async ({ page }) => {
+    const squat = await pageWithOneRow(page);
+    // The other tab: save a backup and restore it. Every row gets a new id.
+    const saved = await planPost(page.request, '/api/backups', { name: 'Issue 1100' });
+    await planPost(page.request, '/api/backups/' + saved.data.id + '/restore');
+    const [restored] = await planData(page.request);
+    expect(restored.id).not.toBe(squat.id);
+    await expect(planRow(page, squat.id)).toBeVisible();
+
+    const swap = page.waitForResponse(response => new URL(response.url()).pathname === API_ENDPOINTS.REPLACE_EXERCISE);
+    await planRow(page, squat.id).locator('.btn-swap').click();
+
+    expect((await swap).status()).toBe(404);
+    await expectToast(page, GONE);
+    await expect(planRow(page, squat.id)).toHaveCount(0);
+    await expect(planRow(page, restored.id)).toBeVisible();
+    expect(await planData(page.request)).toEqual([restored]);
+  });
+});

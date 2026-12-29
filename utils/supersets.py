@@ -10,6 +10,7 @@ from typing import Any, cast
 from utils.constants import ANTAGONIST_PAIRS
 from utils.database import DatabaseHandler
 from utils.logger import get_logger
+from utils.plan_action_transaction import plan_action_transaction
 
 logger = get_logger()
 
@@ -94,11 +95,20 @@ def _apply_superset_link(
 
     superset_group = f"SS-{routine_name}-{int(time.time())}-{secrets.token_hex(6)}"
 
-    # Update both exercises with the superset group
-    db.execute_query(
+    # Update both exercises with the superset group. #1100: a row can be removed
+    # between the caller's read and this write. Linking the one that is left
+    # would leave a superset of one, so the update is undone.
+    changed = db.execute_query(
         "UPDATE user_selection SET superset_group = ? WHERE id IN (?, ?)",
         (superset_group, exercise_ids[0], exercise_ids[1]),
+        commit=False,
     )
+    if changed != 2:
+        db.connection.rollback()
+        raise SupersetServiceError(
+            "NOT_FOUND", "One or both exercises not found", 404
+        )
+    db.connection.commit()
 
     # Fetch updated exercises with full metadata. Deliberately no ORDER BY.
     updated_exercises = db.fetch_all("""
@@ -151,8 +161,15 @@ def link_superset(exercise_ids: list[int]) -> dict[str, Any]:
 def unlink_superset(
     exercise_id: Any = None, superset_group: Any = None
 ) -> dict[str, Any]:
-    """Unlink every exercise in the resolved superset group."""
-    with DatabaseHandler() as db:
+    """Unlink every exercise in the resolved superset group.
+
+    The row lookup, the group list and the update run in one transaction that
+    reserves the writer before the first read (#1100). A Backup Restore copies
+    each row's group name from the backup, so a Restore that committed between
+    these statements would have its restored superset unlinked by the last one.
+    A row count cannot show that: the list and the update both match two rows.
+    """
+    with plan_action_transaction() as db:
         # Check if superset_group column exists
         if not _column_exists(db, 'user_selection', 'superset_group'):
             raise SupersetServiceError(
@@ -202,23 +219,25 @@ def unlink_superset(
             "UPDATE user_selection SET superset_group = NULL "
             "WHERE superset_group = ?",
             (superset_group,),
+            commit=False,
         )
 
-        unlinked_ids = [exercise['id'] for exercise in superset_exercises]
-        unlinked_names = [exercise['exercise'] for exercise in superset_exercises]
+    # Committed: log and reply only now.
+    unlinked_ids = [exercise['id'] for exercise in superset_exercises]
+    unlinked_names = [exercise['exercise'] for exercise in superset_exercises]
 
-        logger.info(
-            "Superset unlinked",
-            extra={
-                'unlinked_ids': unlinked_ids,
-                'exercises': unlinked_names,
-            },
-        )
+    logger.info(
+        "Superset unlinked",
+        extra={
+            'unlinked_ids': unlinked_ids,
+            'exercises': unlinked_names,
+        },
+    )
 
-        return {
-            "unlinked_ids": unlinked_ids,
-            "unlinked_names": unlinked_names,
-        }
+    return {
+        "unlinked_ids": unlinked_ids,
+        "unlinked_names": unlinked_names,
+    }
 
 
 def unlink_partner_for_removal(

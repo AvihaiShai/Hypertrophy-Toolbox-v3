@@ -1,7 +1,7 @@
 import { showToast } from './toast.js';
 import { api } from './fetch-wrapper.js';
-import { notifyVolumeAffectingPlanChange } from './workout-plan-events.js';
-import { updateCachedExercise, updateRowMetadata } from './workout-plan-table.js';
+import { notifyVolumeAffectingPlanChange, reportPlanRowGone } from './workout-plan-events.js';
+import { reloadPlanList, updateCachedExercise, updateRowMetadata } from './workout-plan-table.js';
 import { refreshExerciseMedia } from './workout-plan-media.js';
 import { buildReplacePayload, resolveSwapErrorToast } from './workout-plan-helpers.js';
 
@@ -85,6 +85,7 @@ export async function handleSwapExercise(exerciseId, currentExerciseName) {
         }
         
     } catch (error) {
+        if (reportPlanRowGone(error, reloadPlanList)) return;
         console.error('Error swapping exercise:', error);
         // Handle specific error reasons from the error object
         const reason = error?.reason || 'unknown';

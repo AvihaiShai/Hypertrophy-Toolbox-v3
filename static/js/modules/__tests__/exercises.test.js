@@ -75,6 +75,10 @@ vi.mock('../workout-plan.js', () => ({
 }));
 vi.mock('../workout-plan-events.js', () => ({
     notifyVolumeAffectingPlanChange: h.notifyVolumeAffectingPlanChange,
+    // #1100. No rejection here says the row is gone, so this handles none and
+    // stays out of the ordered log. That case runs against the real function
+    // in plan-row-gone.test.js.
+    reportPlanRowGone: () => false,
 }));
 vi.mock('../fetch-wrapper.js', () => ({ api: { post: h.post } }));
 // The fifth (#1097). No Add Exercise is waiting in these cases, so it adds

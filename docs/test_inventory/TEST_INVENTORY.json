@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 1123
+      "tests": 1125
     },
     "specs": [
       {
@@ -249,14 +249,14 @@
       {
         "in_required_functional_set": true,
         "spec": "workout-plan.spec.ts",
-        "tests": 202
+        "tests": 204
       }
     ],
     "total_spec_files": 36,
-    "total_tests": 1435
+    "total_tests": 1437
   },
   "pytest": {
-    "collected_deterministic": 8298,
+    "collected_deterministic": 8372,
     "deterministic_files": 211,
     "environment_dependent_files": [
       {
@@ -963,7 +963,7 @@
       },
       {
         "file": "tests/test_superset_service.py",
-        "tests": 18
+        "tests": 30
       },
       {
         "file": "tests/test_template_landmarks.py",
@@ -1087,7 +1087,7 @@
       },
       {
         "file": "tests/test_workout_plan_routes.py",
-        "tests": 203
+        "tests": 265
       },
       {
         "file": "tests/test_workout_plan_service.py",
@@ -1998,6 +1998,66 @@
       {
         "file": "static/js/modules/__tests__/plan-membership.test.js",
         "name": "preserves the API result and notifies other observers when one throws"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-row-gone.test.js",
+        "name": "Execution style > keeps its own message and the open picker for any other failure"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-row-gone.test.js",
+        "name": "Execution style > says so, reloads the list and closes the picker of the row that is gone"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-row-gone.test.js",
+        "name": "Remove > can be sent again for the same id afterwards"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-row-gone.test.js",
+        "name": "Remove > keeps its own message for any other failure"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-row-gone.test.js",
+        "name": "Remove > says the exercise was already removed and reloads the list"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-row-gone.test.js",
+        "name": "Superset link and unlink > link-superset-btn keeps its own message and the selection for any other failure"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-row-gone.test.js",
+        "name": "Superset link and unlink > link: says so, reloads the list and drops the selection that names the row"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-row-gone.test.js",
+        "name": "Superset link and unlink > unlink-superset-btn keeps its own message and the selection for any other failure"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-row-gone.test.js",
+        "name": "Superset link and unlink > unlink: says so, reloads the list and drops the selection that names the row"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-row-gone.test.js",
+        "name": "reportPlanRowGone > leaves a lost reply to its caller"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-row-gone.test.js",
+        "name": "reportPlanRowGone > leaves an error with no code to its caller"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-row-gone.test.js",
+        "name": "reportPlanRowGone > leaves another refusal to its caller"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-row-gone.test.js",
+        "name": "reportPlanRowGone > leaves nothing to its caller"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-row-gone.test.js",
+        "name": "reportPlanRowGone > says so, reloads the list and refreshes what was built from the old rows"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-row-gone.test.js",
+        "name": "reportPlanRowGone > uses the sentence its caller gives"
       },
       {
         "file": "static/js/modules/__tests__/recovery-notice.test.js",
@@ -4777,6 +4837,34 @@
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > an edit of a row that is no longer in the plan (#1100) > leaves every other refusal with its own message and no reload"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > an edit of a row that is no longer in the plan (#1100) > says so and reloads after a min_rep_range edit"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > an edit of a row that is no longer in the plan (#1100) > says so and reloads after a sets edit"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > an edit of a row that is no longer in the plan (#1100) > says so and reloads after a swap, and releases the Swap button"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > an edit of a row that is no longer in the plan (#1100) > says so and reloads after a weight edit"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > an edit of a row that is no longer in the plan (#1100) > says so and reloads after an RIR and RPE edit"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > an edit of a row that is no longer in the plan (#1100) > says so and reloads once after a reorder"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
         "name": "grouped Plan table cells > edits Min Rep inside the Reps cell under its own label and saves only that field"
       },
       {
@@ -4919,6 +5007,10 @@
         "file": "static/js/modules/__tests__/plan-membership.test.js"
       },
       {
+        "cases": 15,
+        "file": "static/js/modules/__tests__/plan-row-gone.test.js"
+      },
+      {
         "cases": 6,
         "file": "static/js/modules/__tests__/recovery-notice.test.js"
       },
@@ -5003,11 +5095,11 @@
         "file": "static/js/modules/__tests__/workout-plan-state.test.js"
       },
       {
-        "cases": 28,
+        "cases": 35,
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 937,
-    "total_files": 34
+    "total_cases": 959,
+    "total_files": 35
   }
 }
