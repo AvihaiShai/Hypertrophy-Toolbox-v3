@@ -744,7 +744,9 @@ def historical_rows(
     return result
 
 
-def _approved_fingerprint_repair(name: str, old: dict[str, Any], new: dict[str, Any]) -> bool:
+def _approved_fingerprint_repair(
+    name: str, old: Mapping[str, Any] | None, new: Mapping[str, Any] | None,
+) -> bool:
     """Accept only the #1083 transitions from the original exact reference entry."""
     if name not in {"Bench Press", "Dumbbell Press", "Incline Dumbbell Press", "Barbell Curl"}:
         return False

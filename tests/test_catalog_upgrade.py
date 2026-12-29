@@ -525,6 +525,7 @@ def test_catalog_repairs_only_refresh_subpatterns_on_recognized_upgrades(catalog
         assert snapshot(db) == expected
         current = db.fetch_one("SELECT * FROM catalog_version")
         if result.applied:
+            assert current is not None
             assert current["content_hash"] == SHIPPED_CATALOG_HASHES[-1]
         else:
             assert current == receipt
