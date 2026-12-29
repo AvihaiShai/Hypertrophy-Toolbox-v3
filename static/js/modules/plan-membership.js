@@ -3,6 +3,7 @@
 import { api } from './fetch-wrapper.js';
 import { isGenerationError, writeQueueSignal } from './page-generation.js';
 import { EDIT_ID_HEADER, newEditId, outcomeUnknown, recoverRemove } from './plan-edit-receipts.js';
+import { withPlanReplacement } from './workout-plan-events.js';
 import { entryOf } from './week-preview.js';
 
 const observers = new Set();
@@ -85,6 +86,11 @@ export async function postPlanEdit(url, payload, options) {
         queue.throwIfAborted();
         if (unsettledStarter || (kind === 'starter' && unsettledEdit)) throw PAUSED;
         try {
+            // Only announce a replacement once it reaches the front of the queue.
+            if (options?.replacement) {
+                const { replacement, ...postOptions } = options;
+                return await withPlanReplacement(replacement, () => api.post(url, payload, postOptions));
+            }
             return await (kind === 'remove' ? postRemove : api.post)(url, payload, options);
         } catch (error) {
             // A removal that settled from its receipt never reaches this line.

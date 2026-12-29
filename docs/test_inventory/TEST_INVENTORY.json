@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 1125
+      "tests": 1128
     },
     "specs": [
       {
@@ -169,7 +169,7 @@
       {
         "in_required_functional_set": false,
         "spec": "program-backup.spec.ts",
-        "tests": 101
+        "tests": 102
       },
       {
         "in_required_functional_set": true,
@@ -249,11 +249,11 @@
       {
         "in_required_functional_set": true,
         "spec": "workout-plan.spec.ts",
-        "tests": 204
+        "tests": 207
       }
     ],
     "total_spec_files": 36,
-    "total_tests": 1437
+    "total_tests": 1441
   },
   "pytest": {
     "collected_deterministic": 8372,
@@ -2989,11 +2989,43 @@
       },
       {
         "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
+        "name": "a refusal sends only started and leaves the other tab quiet when no Add was waiting"
+      },
+      {
+        "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
         "name": "adds nothing to the Clear Plan and Starter Plan messages when no Add was waiting"
       },
       {
         "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
+        "name": "announces only an overwrite, at dispatch, and sends no finish for a refused save"
+      },
+      {
+        "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
+        "name": "drops the open draft on a removed row without posting even if removal fires blur"
+      },
+      {
+        "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
+        "name": "ends a waiting Add at once and repeats the warning on return (finished false)"
+      },
+      {
+        "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
+        "name": "ends a waiting Add at once and repeats the warning on return (finished true)"
+      },
+      {
+        "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
+        "name": "keeps the not-added sentence in the finished warning while the tab stays visible"
+      },
+      {
+        "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
         "name": "leaves a waiting Add alone when the Starter Plan form is refused and nothing is sent"
+      },
+      {
+        "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
+        "name": "refreshes the list, volume and review once and repeats a hidden finished warning only on return"
+      },
+      {
+        "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
+        "name": "reports an unknown Clear Plan outcome to other tabs and preserves the acting page error"
       },
       {
         "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
@@ -3006,6 +3038,10 @@
       {
         "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
         "name": "says the waiting exercise was not added when the Starter Plan request fails"
+      },
+      {
+        "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
+        "name": "sends both notices for Clear Plan and ignores its own notices"
       },
       {
         "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
@@ -5055,7 +5091,7 @@
         "file": "static/js/modules/__tests__/volume-splitter.test.js"
       },
       {
-        "cases": 12,
+        "cases": 21,
         "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js"
       },
       {
@@ -5099,7 +5135,7 @@
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 959,
+    "total_cases": 968,
     "total_files": 35
   }
 }

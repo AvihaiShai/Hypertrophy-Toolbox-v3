@@ -127,6 +127,7 @@ window.generateStarterPlan = async function() {
             priority_muscles: priorityMuscles.length > 0 ? priorityMuscles : null,
             persist: true
         }, {
+            ...(overwrite ? { replacement: 'Starter Plan with Overwrite' } : {}),
             headers: {
                 'Content-Type': 'application/json',
             },

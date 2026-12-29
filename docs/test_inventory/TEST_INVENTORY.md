@@ -12,12 +12,12 @@ Every test count in this repository's prose should link here rather than restate
 
 | Metric | Value |
 |---|---|
-| Playwright tests (chromium) | **1437** |
+| Playwright tests (chromium) | **1441** |
 | Playwright spec files | **36** |
-| Required functional gate — `E2E Functional (Chromium)` | **1125** tests across 25 specs |
+| Required functional gate — `E2E Functional (Chromium)` | **1128** tests across 25 specs |
 | pytest collected nodes (deterministic subset) | **8372** across 211 files |
 | pytest test files (all) | **212** |
-| JS unit cases (Vitest) | **959** across 35 files |
+| JS unit cases (Vitest) | **968** across 35 files |
 | Hard waits (lines containing waitForTimeout) | **70** across 14 files |
 
 The required-functional figure is derived from the `e2e-functional-shard` job in `.github/workflows/ci.yml`, not typed in, so it cannot disagree with what CI runs.
@@ -45,7 +45,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `nav-dropdown.spec.ts` | 44 | yes |
 | `profile-native-geometry.spec.ts` | 3 | — |
 | `profile-review-state.spec.ts` | 24 | — |
-| `program-backup.spec.ts` | 101 | — |
+| `program-backup.spec.ts` | 102 | — |
 | `progression.spec.ts` | 87 | yes |
 | `replace-exercise-errors.spec.ts` | 3 | yes |
 | `smoke-navigation.spec.ts` | 37 | yes |
@@ -61,7 +61,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `volume-splitter.spec.ts` | 124 | yes |
 | `workout-log.spec.ts` | 41 | yes |
 | `workout-plan-desktop-contract.spec.ts` | 16 | — |
-| `workout-plan.spec.ts` | 204 | yes |
+| `workout-plan.spec.ts` | 207 | yes |
 
 ## pytest files
 
@@ -286,7 +286,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 
 ## Vitest test files
 
-Collected with `vitest list --staticParse=false --json=<path>`, which lists cases without running them. `.skip`, `.todo` and `describe.skip` cases are omitted by the lister entirely, so a disabled case is indistinguishable here from a deleted one and **no status is recorded**: a count of 959 means 959 cases that would run.
+Collected with `vitest list --staticParse=false --json=<path>`, which lists cases without running them. `.skip`, `.todo` and `describe.skip` cases are omitted by the lister entirely, so a disabled case is indistinguishable here from a deleted one and **no status is recorded**: a count of 968 means 968 cases that would run.
 
 The per-case identity list -- what detects a case being renamed rather than removed -- lives in `TEST_INVENTORY.json` under `vitest.cases`, not here.
 
@@ -316,7 +316,7 @@ The per-case identity list -- what detects a case being renamed rather than remo
 | `static/js/modules/__tests__/user-profile-data.test.js` | 12 |
 | `static/js/modules/__tests__/user-profile-forms.test.js` | 10 |
 | `static/js/modules/__tests__/volume-splitter.test.js` | 29 |
-| `static/js/modules/__tests__/waiting-add-plan-replacement.test.js` | 12 |
+| `static/js/modules/__tests__/waiting-add-plan-replacement.test.js` | 21 |
 | `static/js/modules/__tests__/week-counts-schedules.test.js` | 27 |
 | `static/js/modules/__tests__/week-counts.test.js` | 175 |
 | `static/js/modules/__tests__/week-preview.test.js` | 49 |

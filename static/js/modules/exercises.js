@@ -60,6 +60,7 @@ export async function clearWorkoutPlan() {
         // the confirmation. The controls are reset only after a successful clear.
         addNote = endWaitingAdd();
         const result = await postPlanEdit('/clear_workout_plan', null, {
+            replacement: 'Clear Plan',
             headers: { 'Content-Type': 'application/json' },
             showLoading: false,
             showErrorToast: false,

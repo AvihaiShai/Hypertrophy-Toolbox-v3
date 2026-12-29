@@ -74,6 +74,7 @@ vi.mock('../workout-plan.js', () => ({
     resetWorkoutControlsToDefaults: h.resetWorkoutControlsToDefaults,
 }));
 vi.mock('../workout-plan-events.js', () => ({
+    withPlanReplacement: (_action, request) => request(),
     notifyVolumeAffectingPlanChange: h.notifyVolumeAffectingPlanChange,
     // #1100. No rejection here says the row is gone, so this handles none and
     // stays out of the ordered log. That case runs against the real function

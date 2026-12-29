@@ -32,6 +32,7 @@ import {
 import { handleSwapExercise } from './workout-plan-replacement.js';
 import {
     configureAddExercise,
+    endWaitingAdd,
     handleAddExercise,
     initializeDefaultValues,
     setFieldValidationState,
@@ -44,7 +45,7 @@ import {
     updateSupersetActionButtons,
 } from './workout-plan-supersets.js';
 import { initializeWorkoutPlanMedia } from './workout-plan-media.js';
-import { notifyPlanViewChange } from './workout-plan-events.js';
+import { listenForPlanReplacements, notifyPlanViewChange, warnAndReloadPlan } from './workout-plan-events.js';
 import {
     applyWorkoutControlDefaults,
     beginHydration,
@@ -461,6 +462,40 @@ export function resetWorkoutControlsToDefaults() {
     clearWorkoutControls();
 }
 
+function initializePlanReplacementNotices() {
+    let interrupted;
+    let hiddenWarning;
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden || !hiddenWarning) return;
+        showToast('warning', hiddenWarning.message);
+        hiddenWarning = null;
+    });
+
+    listenForPlanReplacements(({ id, action, phase, unknown }) => {
+        // The page has one toast. Keep the cancellation with its request even
+        // when a different replacement starts before this one answers.
+        let note;
+        let message;
+        if (phase === 'started') {
+            note = endWaitingAdd();
+            if (!note) return;
+            interrupted = { id, note };
+            message = note + action + ' started in another tab.';
+            showToast('warning', message);
+        } else {
+            note = interrupted?.id === id ? interrupted.note : '';
+            if (note) interrupted = null;
+            // A later notice must not bury an unseen cancellation.
+            note ||= hiddenWarning?.note || '';
+            message = note + (unknown
+                ? `Another tab could not confirm the result of ${action}. The list is reloading.`
+                : `${action} finished in another tab. The list is reloading.`);
+            warnAndReloadPlan(fetchWorkoutPlan, message, 'plan-replaced');
+        }
+        if (document.hidden) hiddenWarning = { message, note };
+    });
+}
+
 export function initializeWorkoutPlanHandlers() {
     // KI-005 hydration ordering (OWNER-1): every save path is suppressed until
     // the stored record has been restored, so initial default population cannot
@@ -517,6 +552,8 @@ export function initializeWorkoutPlanHandlers() {
     
     // Listen for view mode changes to update muscle display
     document.addEventListener('filterViewModeChanged', handleViewModeChange);
+
+    initializePlanReplacementNotices();
 
     // Initial fetch of workout plan
     fetchWorkoutPlan();
