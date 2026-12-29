@@ -6650,7 +6650,7 @@ test.describe('Add Exercise waits for the selected exercise estimate (#1097)', (
 });
 
 test.describe('An edit of a row that is no longer in the plan (#1100)', () => {
-  const GONE = 'This exercise is no longer in the plan. Nothing was saved, and the list was reloaded.';
+  const GONE = 'This exercise is no longer in the plan. Nothing was saved, and the list is reloading.';
   const REFUSED = '(update_exercise|replace_exercise)';
   test.use({
     consoleAllowlist: { expected: [

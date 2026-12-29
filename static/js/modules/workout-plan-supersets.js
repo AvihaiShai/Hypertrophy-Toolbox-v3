@@ -195,7 +195,7 @@ async function handleLinkSuperset() {
         supersetDeps.refreshPlan();
     } catch (error) {
         if (reportPlanRowGone(error, supersetDeps.refreshPlan,
-            'One of these exercises is no longer in the plan. Nothing was linked, and the list was reloaded.')) {
+            'One of these exercises is no longer in the plan. Nothing was linked, and the list is reloading.')) {
             clearSupersetSelection(); // It holds the id of a row that is gone.
             return;
         }

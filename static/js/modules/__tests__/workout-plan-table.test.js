@@ -421,7 +421,7 @@ describe('grouped Plan table cells', () => {
     });
 
     describe('an edit of a row that is no longer in the plan (#1100)', () => {
-        const GONE = 'This exercise is no longer in the plan. Nothing was saved, and the list was reloaded.';
+        const GONE = 'This exercise is no longer in the plan. Nothing was saved, and the list is reloading.';
         const NOT_FOUND = { code: 'NOT_FOUND', message: 'This exercise is no longer in the workout plan. Nothing was saved.' };
         let refreshPlan;
 
@@ -466,7 +466,7 @@ describe('grouped Plan table cells', () => {
             const { onEnd } = vi.mocked(Sortable.create).mock.calls.at(-1)[1];
             await onEnd({ item: row });
             expectSaidAndReloaded(
-                'An exercise in this order is no longer in the plan. The order was not saved, and the list was reloaded.');
+                'An exercise in this order is no longer in the plan. The order was not saved, and the list is reloading.');
         });
 
         it('leaves every other refusal with its own message and no reload', async () => {

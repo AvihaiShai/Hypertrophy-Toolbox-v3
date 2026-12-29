@@ -931,7 +931,7 @@ function initializeDragAndDrop() {
                 await tableDeps.refreshPlan();
             } catch (error) {
                 if (reportPlanRowGone(error, tableDeps.refreshPlan,
-                    'An exercise in this order is no longer in the plan. The order was not saved, and the list was reloaded.')) return;
+                    'An exercise in this order is no longer in the plan. The order was not saved, and the list is reloading.')) return;
                 console.error('Error updating exercise order:', error);
                 showToast(error.message || 'Failed to update exercise order', true);
                 // Refresh the table to restore original order

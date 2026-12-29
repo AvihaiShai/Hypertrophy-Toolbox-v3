@@ -2407,7 +2407,7 @@ class TestPlanReplacedUnderAnOpenPage:
                 training_days=2, environment="gym", persist=True, overwrite=True,
             ),
         }[request.param]
-        return SimpleNamespace(removed=removed, kept=kept, replace=replace)
+        return SimpleNamespace(removed=removed, kept=kept, replace=replace, generated=generated)
 
     @staticmethod
     def _rows():
@@ -2506,6 +2506,70 @@ class TestPlanReplacedUnderAnOpenPage:
         assert not waiting, "The request never reached its write"
         self._assert_not_found(response)
         assert self._rows() == after_replacement[0]
+
+    # The Workout Log page holds ids too. Every replacement deletes the log rows
+    # of the plan rows it removes.
+    RACED_LOG_EDITS = {
+        "scored value": (
+            "UPDATE workout_log SET scored_weight = ?",
+            lambda log_id: ("/update_workout_log", {"id": log_id, "updates": {"scored_weight": 61.5}}),
+        ),
+        "progression date": (
+            "UPDATE workout_log SET last_progression_date = ?",
+            lambda log_id: ("/update_progression_date", {"id": log_id, "date": "2026-12-29"}),
+        ),
+    }
+
+    @staticmethod
+    def _logs():
+        with DatabaseHandler() as db:
+            return db.fetch_all("SELECT * FROM workout_log ORDER BY id")
+
+    @pytest.fixture
+    def log_id(self, plan, clean_db, workout_log_factory):
+        """A scored log of a plan row that every replacement removes."""
+        workout_log_factory(plan_id=plan.removed[0], routine=plan.generated, exercise="Old Press")
+        return clean_db.fetch_one("SELECT MAX(id) AS id FROM workout_log")["id"]
+
+    @pytest.mark.parametrize("edit", RACED_LOG_EDITS)
+    def test_replacement_committed_between_a_log_edits_read_and_its_write(
+        self, client, plan, log_id, monkeypatch, edit,
+    ):
+        statement, request_for = self.RACED_LOG_EDITS[edit]
+        learned = []
+
+        def replace():
+            self._replace(plan)
+            assert self._logs() == []
+            with DatabaseHandler() as db:
+                learned.append(db.fetch_all("SELECT * FROM learned_strength_calibrations"))
+
+        waiting = _before_statement(monkeypatch, statement, replace)
+        url, body = request_for(log_id)
+
+        response = client.post(url, json=body)
+
+        assert not waiting, "The request never reached its write"
+        self._assert_not_found(response)
+        assert self._logs() == []
+        # A score that was not saved teaches nothing.
+        with DatabaseHandler() as db:
+            assert db.fetch_all("SELECT * FROM learned_strength_calibrations") == learned[0]
+
+    @pytest.mark.parametrize("edit", [*RACED_LOG_EDITS, "delete"])
+    def test_every_log_edit_of_a_removed_entry_is_refused(self, client, plan, log_id, edit):
+        """These already answered 404 before #1100. They must keep doing so."""
+        self._replace(plan)
+        assert self._logs() == []
+        url, body = (
+            ("/delete_workout_log", {"id": log_id}) if edit == "delete"
+            else self.RACED_LOG_EDITS[edit][1](log_id)
+        )
+
+        response = client.post(url, json=body)
+
+        self._assert_not_found(response)
+        assert self._logs() == []
 
     @pytest.mark.parametrize("plan", ["starter"], indirect=True)
     def test_link_that_reaches_one_row_of_two_links_neither(self, client, plan, monkeypatch):

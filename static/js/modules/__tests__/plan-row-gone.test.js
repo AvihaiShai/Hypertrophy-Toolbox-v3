@@ -27,7 +27,7 @@ import { configureExecutionStyle, showExecutionStylePicker } from '../workout-pl
 import { workoutPlanState } from '../workout-plan-state.js';
 import { configureSupersets, initializeSupersetActions } from '../workout-plan-supersets.js';
 
-const GONE = 'This exercise is no longer in the plan. Nothing was saved, and the list was reloaded.';
+const GONE = 'This exercise is no longer in the plan. Nothing was saved, and the list is reloading.';
 const NOT_FOUND = Object.freeze({ code: 'NOT_FOUND', message: 'Exercise not found' });
 const OTHER = Object.freeze({ code: 'INTERNAL_ERROR', message: 'Boom' });
 
@@ -88,7 +88,7 @@ describe('Remove', () => {
         await removeExercise(7);
 
         expect(showToast).toHaveBeenCalledExactlyOnceWith(
-            'warning', 'This exercise was already removed from the plan. The list was reloaded.');
+            'warning', 'This exercise was already removed from the plan. The list is reloading.');
         expect(fetchWorkoutPlan).toHaveBeenCalledTimes(1);
         expect(volumeEvents).toEqual(['plan-row-gone']);
     });
@@ -147,7 +147,7 @@ describe('Superset link and unlink', () => {
         await settle();
 
         expect(showToast).toHaveBeenCalledExactlyOnceWith('warning',
-            'One of these exercises is no longer in the plan. Nothing was linked, and the list was reloaded.');
+            'One of these exercises is no longer in the plan. Nothing was linked, and the list is reloading.');
         expect(refreshPlan).toHaveBeenCalledTimes(1);
         expectSelectionDropped();
     });

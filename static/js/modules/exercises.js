@@ -36,7 +36,7 @@ export async function removeExercise(exerciseId) {
     } catch (error) {
         if (isGenerationError(error)) return;
         if (reportPlanRowGone(error, fetchWorkoutPlan,
-            'This exercise was already removed from the plan. The list was reloaded.')) return;
+            'This exercise was already removed from the plan. The list is reloading.')) return;
         console.error("Error removing exercise:", error);
         showToast(`Unable to remove exercise: ${error.message}`, true);
     } finally {

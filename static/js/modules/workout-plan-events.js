@@ -1,6 +1,6 @@
 import { showToast } from './toast.js';
 
-const PLAN_ROW_GONE = 'This exercise is no longer in the plan. Nothing was saved, and the list was reloaded.';
+const PLAN_ROW_GONE = 'This exercise is no longer in the plan. Nothing was saved, and the list is reloading.';
 
 // A waiting Add Exercise that saved nothing says so in a warning (#1097). The
 // page has one toast and the newest message replaces it, so a routine
