@@ -22,6 +22,23 @@ vi.mock('../workout-dropdowns.js', () => ({ initializeWorkoutDropdowns: vi.fn() 
 import { api } from '../fetch-wrapper.js';
 import { showToast } from '../toast.js';
 
+// A channel delivers to every other instance of that name, including one in
+// the same document. A separate sender on the acting page would echo here.
+const CHANNEL = 'ht:plan-replaced';
+let channels;
+class TestChannel {
+    constructor(name) {
+        this.name = name;
+        channels.push(this);
+    }
+
+    postMessage(data) {
+        for (const peer of channels) {
+            if (peer !== this && peer.name === this.name) peer.onmessage?.({ data });
+        }
+    }
+}
+
 const ESTIMATE = '/api/user_profile/estimate';
 const CLEAR = '/clear_workout_plan';
 const STARTER = '/generate_starter_plan';
@@ -43,6 +60,8 @@ beforeEach(async () => {
     vi.resetModules();
     vi.resetAllMocks();
     vi.useFakeTimers();
+    channels = [];
+    vi.stubGlobal('BroadcastChannel', TestChannel);
     vi.stubGlobal('Sortable', { create: vi.fn() });
     vi.stubGlobal('bootstrap', { Modal: { getInstance: () => ({ hide() {} }) } });
     sessionStorage.clear();
@@ -223,4 +242,145 @@ it('adds nothing to the Clear Plan and Starter Plan messages when no Add was wai
     expect(showToast).toHaveBeenLastCalledWith('Cleared');
     await window.generateStarterPlan();
     expect(showToast).toHaveBeenLastCalledWith('success', GENERATED_MESSAGE);
+});
+
+// #1100. Exercise the real Plan handlers, including the membership queue.
+function otherTab() {
+    const channel = new BroadcastChannel(CHANNEL);
+    const notices = [];
+    channel.onmessage = ({ data }) => notices.push(data);
+    return {
+        notices,
+        send: (phase, action = 'Clear Plan', id = 'other', unknown = false) => channel.postMessage({ phase, action, id, unknown }),
+    };
+}
+
+const reads = () => api.get.mock.calls.filter(([url]) => url === '/get_workout_plan');
+
+it('refreshes the list, volume and review once and repeats a hidden finished warning only on return', async () => {
+    await flush();
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    const volume = vi.fn();
+    document.addEventListener('workout-plan:volume-affecting-change', volume);
+    api.get.mockClear();
+    const tab = otherTab();
+    tab.send('started', 'Backup Restore');
+    expect(showToast).not.toHaveBeenCalled();
+    expect(reads()).toHaveLength(0);
+    tab.send('finished', 'Backup Restore');
+    await flush();
+    expect(reads()).toHaveLength(1);
+    document.removeEventListener('workout-plan:volume-affecting-change', volume);
+    expect(volume).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ detail: { reason: 'plan-replaced' } }));
+    const warning = ['warning', 'Backup Restore finished in another tab. The list is reloading.'];
+    expect(showToast).toHaveBeenCalledExactlyOnceWith(...warning);
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event('visibilitychange'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(showToast).toHaveBeenCalledTimes(2);
+    expect(showToast).toHaveBeenLastCalledWith(...warning);
+    expect(reads()).toHaveLength(1);
+});
+
+it.each([true, false])('ends a waiting Add at once and repeats the warning on return (finished %s)', async finished => {
+    const { estimate } = addWhileEstimateIsHeld();
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    const tab = otherTab();
+    api.get.mockClear();
+    tab.send('started');
+    const start = NOT_ADDED + 'Clear Plan started in another tab.';
+    expect(showToast).toHaveBeenCalledExactlyOnceWith('warning', start);
+    expect(addButton().disabled).toBe(false);
+    if (finished) tab.send('finished');
+    const message = finished ? NOT_ADDED + 'Clear Plan finished in another tab. The list is reloading.' : start;
+    expect(showToast).toHaveBeenLastCalledWith('warning', message);
+    estimate.resolve({ data: CURL });
+    await flush();
+    expect(posts()).toEqual([]);
+    expect(displayed()).toEqual(CURL);
+    showToast.mockClear();
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(showToast).toHaveBeenCalledExactlyOnceWith('warning', message);
+    expect(reads()).toHaveLength(finished ? 1 : 0);
+});
+
+it('drops the open draft on a removed row without posting even if removal fires blur', async () => {
+    const plan = await import('../workout-plan.js');
+    api.get.mockResolvedValueOnce({ data: [{ id: 7, exercise: 'Curl', routine: 'A', ...CURL }] });
+    await plan.fetchWorkoutPlan();
+    const body = el('workout_plan_table_body');
+    body.querySelector('[data-field="sets"] button').click();
+    const editor = body.querySelector('input[type="number"]');
+    expect(document.activeElement).toBe(editor);
+    editor.value = '8';
+    // jsdom omits the synchronous blur Chromium can fire before detaching the row.
+    const replace = body.replaceChildren.bind(body);
+    vi.spyOn(body, 'replaceChildren').mockImplementation((...nodes) => {
+        editor.blur();
+        replace(...nodes);
+    });
+    otherTab().send('finished');
+    await flush();
+    expect(body.rows).toHaveLength(0);
+    expect(posts()).toEqual([]);
+});
+
+it('sends both notices for Clear Plan and ignores its own notices', async () => {
+    const tab = otherTab();
+    api.get.mockClear();
+    api.post.mockResolvedValue({ status: 'success', message: 'Cleared' });
+    await window.clearWorkoutPlan();
+    expect(tab.notices).toMatchObject([
+        { phase: 'started', action: 'Clear Plan', id: expect.any(String) },
+        { phase: 'finished', action: 'Clear Plan', id: expect.any(String), unknown: false },
+    ]);
+    expect(tab.notices[1].id).toBe(tab.notices[0].id);
+    expect(showToast).toHaveBeenCalledExactlyOnceWith('Cleared');
+    expect(reads()).toHaveLength(1);
+});
+
+it('a refusal sends only started and leaves the other tab quiet when no Add was waiting', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const tab = otherTab();
+    api.post.mockRejectedValue({ code: 'VALIDATION_ERROR', message: 'Refused' });
+    await window.clearWorkoutPlan();
+    expect(tab.notices).toMatchObject([{ phase: 'started', action: 'Clear Plan' }]);
+    showToast.mockClear();
+    api.get.mockClear();
+    for (const { phase, action, id } of tab.notices) tab.send(phase, action, id);
+    await flush();
+    expect(showToast).not.toHaveBeenCalled();
+    expect(reads()).toHaveLength(0);
+});
+
+it('reports an unknown Clear Plan outcome to other tabs and preserves the acting page error', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const tab = otherTab();
+    api.post.mockRejectedValue({ code: 'NETWORK_ERROR', message: 'Lost reply' });
+    await window.clearWorkoutPlan();
+    expect(tab.notices).toMatchObject([{ phase: 'started' }, { phase: 'finished', unknown: true }]);
+    expect(showToast).toHaveBeenCalledExactlyOnceWith('Unable to clear workout plan: Lost reply', true);
+    api.get.mockClear();
+    const { action, id, unknown } = tab.notices[1];
+    tab.send('finished', action, id, unknown);
+    expect(reads()).toHaveLength(1);
+    expect(showToast).toHaveBeenLastCalledWith('warning',
+        'Another tab could not confirm the result of Clear Plan. The list is reloading.');
+});
+
+it('announces only an overwrite, at dispatch, and sends no finish for a refused save', async () => {
+    const tab = otherTab();
+    const pending = Promise.withResolvers();
+    api.post.mockReturnValueOnce(pending.promise).mockResolvedValueOnce({ data: { persisted: false } });
+    el('gen-overwrite').checked = false;
+    const append = window.generateStarterPlan();
+    el('gen-overwrite').checked = true;
+    const overwrite = window.generateStarterPlan();
+    expect(posts()).toEqual([STARTER]);
+    expect(tab.notices).toEqual([]);
+    pending.resolve(GENERATED);
+    await Promise.all([append, overwrite]);
+    expect(posts()).toEqual([STARTER, STARTER]);
+    expect(tab.notices).toMatchObject([{ phase: 'started', action: 'Starter Plan with Overwrite' }]);
 });

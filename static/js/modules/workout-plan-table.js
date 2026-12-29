@@ -571,16 +571,20 @@ export function updateWorkoutPlanTable(exercises) {
     });
     // A refresh can finish while the user is still typing. Move the live
     // number input so even a partial value hidden by badInput survives.
-    const active = tbody.querySelector('.editable input:focus');
+    // A background tab can still own an editor even when :focus no longer matches.
+    const active = tbody.contains(document.activeElement) && document.activeElement.matches('.editable input')
+        ? document.activeElement : null;
     const activeId = active?.closest('tr').dataset.exerciseId;
     const replacement = active && rows.querySelector(`tr[data-exercise-id="${activeId}"]`);
+    // Chromium blurs the input while its row is still connected. Suppress that
+    // save both when moving a draft and when discarding one on a removed row.
+    if (active) active.dataset.moving = 'true';
     if (replacement) {
         const field = active.closest('.editable').dataset.field;
         if (active.closest('tr').classList.contains('details-open')) {
             replacement.classList.add('details-open');
             replacement.querySelector('.plan-details-toggle').setAttribute('aria-expanded', 'true');
         }
-        active.dataset.moving = 'true';
         replacement.querySelector(`[data-field="${field}"] button`).replaceWith(active);
         if (effortFields.includes(field)) {
             const exercise = exercises.find(item => String(item.id) === activeId);
