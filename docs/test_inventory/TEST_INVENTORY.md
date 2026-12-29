@@ -12,12 +12,12 @@ Every test count in this repository's prose should link here rather than restate
 
 | Metric | Value |
 |---|---|
-| Playwright tests (chromium) | **1435** |
+| Playwright tests (chromium) | **1437** |
 | Playwright spec files | **36** |
-| Required functional gate — `E2E Functional (Chromium)` | **1123** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **8313** across 212 files |
+| Required functional gate — `E2E Functional (Chromium)` | **1125** tests across 25 specs |
+| pytest collected nodes (deterministic subset) | **8387** across 212 files |
 | pytest test files (all) | **213** |
-| JS unit cases (Vitest) | **937** across 34 files |
+| JS unit cases (Vitest) | **959** across 35 files |
 | Hard waits (lines containing waitForTimeout) | **70** across 14 files |
 
 The required-functional figure is derived from the `e2e-functional-shard` job in `.github/workflows/ci.yml`, not typed in, so it cannot disagree with what CI runs.
@@ -61,7 +61,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `volume-splitter.spec.ts` | 124 | yes |
 | `workout-log.spec.ts` | 41 | yes |
 | `workout-plan-desktop-contract.spec.ts` | 16 | — |
-| `workout-plan.spec.ts` | 202 | yes |
+| `workout-plan.spec.ts` | 204 | yes |
 
 ## pytest files
 
@@ -246,7 +246,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_suggestion_catalog_decisions.py` | 12 |
 | `tests/test_summary_projection_states.py` | 7 |
 | `tests/test_superset.py` | 14 |
-| `tests/test_superset_service.py` | 18 |
+| `tests/test_superset_service.py` | 30 |
 | `tests/test_template_landmarks.py` | 3 |
 | `tests/test_tool_isolation.py` | 80 |
 | `tests/test_trailing_slash_routing.py` | 6 |
@@ -277,7 +277,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_workout_log_frame_runner.py` | 230 |
 | `tests/test_workout_log_routes.py` | 103 |
 | `tests/test_workout_log_utils.py` | 30 |
-| `tests/test_workout_plan_routes.py` | 203 |
+| `tests/test_workout_plan_routes.py` | 265 |
 | `tests/test_workout_plan_service.py` | 12 |
 | `tests/test_workout_validation.py` | 117 |
 | `tests/test_worktree_ci_contracts.py` | 12 |
@@ -287,7 +287,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 
 ## Vitest test files
 
-Collected with `vitest list --staticParse=false --json=<path>`, which lists cases without running them. `.skip`, `.todo` and `describe.skip` cases are omitted by the lister entirely, so a disabled case is indistinguishable here from a deleted one and **no status is recorded**: a count of 937 means 937 cases that would run.
+Collected with `vitest list --staticParse=false --json=<path>`, which lists cases without running them. `.skip`, `.todo` and `describe.skip` cases are omitted by the lister entirely, so a disabled case is indistinguishable here from a deleted one and **no status is recorded**: a count of 959 means 959 cases that would run.
 
 The per-case identity list -- what detects a case being renamed rather than removed -- lives in `TEST_INVENTORY.json` under `vitest.cases`, not here.
 
@@ -305,6 +305,7 @@ The per-case identity list -- what detects a case being renamed rather than remo
 | `static/js/modules/__tests__/page-generation.test.js` | 12 |
 | `static/js/modules/__tests__/plan-edit-receipts.test.js` | 27 |
 | `static/js/modules/__tests__/plan-membership.test.js` | 19 |
+| `static/js/modules/__tests__/plan-row-gone.test.js` | 15 |
 | `static/js/modules/__tests__/recovery-notice.test.js` | 6 |
 | `static/js/modules/__tests__/routine-review.test.js` | 65 |
 | `static/js/modules/__tests__/session-summary-helpers.test.js` | 7 |
@@ -326,7 +327,7 @@ The per-case identity list -- what detects a case being renamed rather than remo
 | `static/js/modules/__tests__/workout-plan-helpers.test.js` | 16 |
 | `static/js/modules/__tests__/workout-plan-seams.test.js` | 57 |
 | `static/js/modules/__tests__/workout-plan-state.test.js` | 2 |
-| `static/js/modules/__tests__/workout-plan-table.test.js` | 28 |
+| `static/js/modules/__tests__/workout-plan-table.test.js` | 35 |
 
 ## Hard waits by file
 

@@ -376,13 +376,15 @@ class TestErrorRecoveryFlow:
         assert response.status_code == 404
     
     def test_update_nonexistent_exercise(self, client):
-        """Try to update non-existent exercise returns success (no-op for SQLite UPDATE)."""
+        """An edit to a missing plan row must tell the page that nothing was saved."""
         response = client.post('/update_exercise', json={
             "id": 99999,
             "updates": {"sets": 5}
         })
-        # SQLite UPDATE on non-existent row succeeds as a no-op
-        assert response.status_code == 200
+        assert response.status_code == 404
+        body = response.get_json()
+        assert body["ok"] is False
+        assert body["error"]["code"] == "NOT_FOUND"
     
     def test_add_exercise_missing_data(self, client):
         """Try to add exercise with missing data returns 400."""

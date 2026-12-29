@@ -105,7 +105,16 @@ def update_log_entry(log_id: Any, updates: dict) -> Optional[dict]:
 
         assignments = ", ".join(f"{field} = ?" for field in valid_updates)
         params = (*valid_updates.values(), log_id)
-        db.execute_query(f"UPDATE workout_log SET {assignments} WHERE id = ?", params)
+        changed = db.execute_query(
+            f"UPDATE workout_log SET {assignments} WHERE id = ?", params
+        )
+        # #1100: a Backup Restore or Clear Plan in another tab can delete the
+        # entry between the read above and this write. Nothing was saved then,
+        # and nothing was learned from it.
+        if not changed:
+            raise WorkoutLogServiceError(
+                "NOT_FOUND", f"Workout log entry with ID {log_id} not found", 404
+            )
 
         # Recompute learned calibration from the updated logs, reusing the
         # open handler (plan §"DatabaseHandler Requirement"). Guarded so a
@@ -141,7 +150,12 @@ def delete_log_entry(log_id: Any) -> None:
             )
 
         query = "DELETE FROM workout_log WHERE id = ?"
-        db.execute_query(query, (log_id,))
+        # A plan replacement can remove the entry after the lookup. Recomputing
+        # from surviving scores would undo a manual calibration reset (#1100).
+        if not db.execute_query(query, (log_id,)):
+            raise WorkoutLogServiceError(
+                "NOT_FOUND", f"Workout log entry with ID {log_id} not found", 404
+            )
 
         # Recompute against the remaining logs; clears the calibration row
         # when the deleted set was the last usable one (invalidate-on-delete).
@@ -171,7 +185,11 @@ def update_progression_date_entry(log_id: Any, new_date: Any) -> None:
                 "NOT_FOUND", f"Workout log entry with ID {log_id} not found", 404
             )
 
-        db.execute_query(query, (new_date, log_id))
+        # #1100: the entry can be deleted between the read above and this write.
+        if not db.execute_query(query, (new_date, log_id)):
+            raise WorkoutLogServiceError(
+                "NOT_FOUND", f"Workout log entry with ID {log_id} not found", 404
+            )
 
     logger.info(f"Updated progression date for log {log_id}")
 

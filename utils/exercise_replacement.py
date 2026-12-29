@@ -133,10 +133,18 @@ def _column_exists(db: DatabaseHandler, table_name: str, column_name: str) -> bo
 def _perform_exercise_swap(
     db: DatabaseHandler, exercise_id: int, new_exercise: str
 ) -> dict[str, Any]:
-    db.execute_query(
+    changed = db.execute_query(
         "UPDATE user_selection SET exercise = ? WHERE id = ?",
         (new_exercise, exercise_id),
     )
+    # #1100: the row can be removed between the caller's read and this write.
+    if not changed:
+        raise ExerciseReplacementError(
+            "NOT_FOUND",
+            "Exercise not found in workout plan",
+            404,
+            "not_found",
+        )
 
     updated_row_result = db.fetch_one("""
         SELECT
