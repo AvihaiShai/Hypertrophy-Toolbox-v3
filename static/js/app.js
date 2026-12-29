@@ -31,6 +31,7 @@ import { initializePlanVolumePanel } from './modules/plan_volume_panel.js';
 import { initializeRoutineReview } from './modules/routine-review.js';
 import { notifyVolumeAffectingPlanChange } from './modules/workout-plan-events.js';
 import { postPlanEdit } from './modules/plan-membership.js';
+import { endWaitingAdd } from './modules/workout-plan-add-exercise.js';
 import { initializeRecoveryNotice } from './modules/recovery-notice.js';
 import { isGenerationError } from './modules/page-generation.js';
 
@@ -59,7 +60,9 @@ window.fetchWorkoutPlan = fetchWorkoutPlan;
 window.generateStarterPlan = async function() {
     const submitBtn = document.getElementById('generatePlanSubmit');
     const originalText = submitBtn.innerHTML;
-    
+    let addNote = '';
+    const report = (type, message) => showToast(type, addNote + message);
+
     try {
         // Show loading state
         submitBtn.disabled = true;
@@ -107,6 +110,10 @@ window.generateStarterPlan = async function() {
             }
         }
         
+        // #1097: an Add Exercise still waiting for its estimate ends here, so it
+        // cannot be sent into the plan this request generates.
+        addNote = endWaitingAdd();
+
         // Make API request
         const result = await postPlanEdit('/generate_starter_plan', {
             training_days: trainingDays,
@@ -129,7 +136,7 @@ window.generateStarterPlan = async function() {
         });
 
         if (result.data?.persisted === false) {
-            showToast('error', result.data.persist_error || 'Failed to save generated plan');
+            report('error', result.data.persist_error || 'Failed to save generated plan');
         } else if (result.data) {
             // Close modal
             const modal = bootstrap.Modal.getInstance(document.getElementById('generatePlanModal'));
@@ -138,7 +145,7 @@ window.generateStarterPlan = async function() {
             // Show success message
             const routines = Object.keys(result.data.routines).join(', ');
             const totalExercises = result.data.total_exercises;
-            showToast('success', `Plan generated successfully! Created routines: ${routines} with ${totalExercises} exercises.`);
+            report('success', `Plan generated successfully! Created routines: ${routines} with ${totalExercises} exercises.`);
             
             // Refresh the workout plan table
             if (typeof fetchWorkoutPlan === 'function') {
@@ -150,7 +157,7 @@ window.generateStarterPlan = async function() {
             }
         } else {
             const errorMsg = result.message || 'Failed to generate plan';
-            showToast('error', errorMsg);
+            report('error', errorMsg);
         }
     } catch (error) {
         if (isGenerationError(error)) return;
@@ -158,7 +165,7 @@ window.generateStarterPlan = async function() {
         const errorMsg = error?.code === 'NETWORK_ERROR'
             ? 'Could not confirm whether the Starter Plan was saved. Reload the page and check your plan first.'
             : (error?.message || 'Error generating plan. Please try again.');
-        showToast('error', errorMsg);
+        report('error', errorMsg);
     } finally {
         // Restore button state
         submitBtn.disabled = false;

@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 1118
+      "tests": 1123
     },
     "specs": [
       {
@@ -249,11 +249,11 @@
       {
         "in_required_functional_set": true,
         "spec": "workout-plan.spec.ts",
-        "tests": 197
+        "tests": 202
       }
     ],
     "total_spec_files": 36,
-    "total_tests": 1430
+    "total_tests": 1435
   },
   "pytest": {
     "collected_deterministic": 8298,
@@ -2928,6 +2928,54 @@
         "name": "reports an activity change (active true) that ends in NETWORK_ERROR once and reloads Volume History"
       },
       {
+        "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
+        "name": "adds nothing to the Clear Plan and Starter Plan messages when no Add was waiting"
+      },
+      {
+        "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
+        "name": "leaves a waiting Add alone when the Starter Plan form is refused and nothing is sent"
+      },
+      {
+        "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
+        "name": "says the waiting exercise was not added when the Starter Plan gets an empty reply"
+      },
+      {
+        "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
+        "name": "says the waiting exercise was not added when the Starter Plan is not saved"
+      },
+      {
+        "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
+        "name": "says the waiting exercise was not added when the Starter Plan request fails"
+      },
+      {
+        "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
+        "name": "sends no Add after Clear Plan is confirmed under a waiting Add, when the estimate arrives before the reply"
+      },
+      {
+        "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
+        "name": "sends no Add after Clear Plan is confirmed under a waiting Add, when the reply arrives before the estimate"
+      },
+      {
+        "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
+        "name": "sends no Add after a Starter Plan (overwrite false) is generated under a waiting Add, when the estimate arrives before the reply"
+      },
+      {
+        "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
+        "name": "sends no Add after a Starter Plan (overwrite false) is generated under a waiting Add, when the reply arrives before the estimate"
+      },
+      {
+        "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
+        "name": "sends no Add after a Starter Plan (overwrite true) is generated under a waiting Add, when the estimate arrives before the reply"
+      },
+      {
+        "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
+        "name": "sends no Add after a Starter Plan (overwrite true) is generated under a waiting Add, when the reply arrives before the estimate"
+      },
+      {
+        "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
+        "name": "sends no Add when the Clear Plan confirmed under a waiting Add fails, and the next click adds"
+      },
+      {
         "file": "static/js/modules/__tests__/week-counts-schedules.test.js",
         "name": "T51 orders an overwrite racing a replacement in GYM - Full Body - Workout A (lost reply: false)"
       },
@@ -4273,7 +4321,35 @@
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "cancels a waiting Add at once when the exercise changes, then adds the new exercise with its own values"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "clears the marker and releases Add when the selection is dropped without a change event"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "does not bring a cancelled Add back when the first exercise is selected again"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
         "name": "does not regress a confirmed edit when an earlier Plan read finally returns"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "does not save a weight that was still being typed when the suggested values arrived"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "ends a waiting Add at once when a filter drops the selection, and selecting it again adds nothing"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "follows the newest request when units are switched under a waiting Add"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "forgets an edit made under a cancelled Add when the next Add waits"
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
@@ -4282,6 +4358,50 @@
       {
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
         "name": "keeps Clear Plan defaults and absent storage through a delayed estimate"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "keeps a max_rep_range edit made while Add waits, on screen, in storage and in the saved row"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "keeps a min_rep edit made while Add waits, on screen, in storage and in the saved row"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "keeps a rir edit made while Add waits, on screen, in storage and in the saved row"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "keeps a rpe edit made while Add waits, on screen, in storage and in the saved row"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "keeps a sets edit made while Add waits, on screen, in storage and in the saved row"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "keeps a typed max_rep_range when a late estimate lands"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "keeps a typed min_rep when a late estimate lands"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "keeps a typed sets when a late estimate lands"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "keeps a weight edit made while Add waits, on screen, in storage and in the saved row"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "keeps the warning on screen when Clear Filters ends a waiting Add"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "keeps the warning on screen when a routine change under a waiting Add also refilters the list"
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
@@ -4302,6 +4422,38 @@
       {
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
         "name": "resolves learned effort before display and explicit Apply while keeping the original evidence"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "saves nothing and releases Add when the plan is cleared during the wait"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "saves nothing and releases Add when the routine changes during the wait"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "saves nothing and releases Add when the selection is cleared during the wait"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "saves nothing when the estimate fails under a waiting Add, and lets the next click save the defaults"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "saves nothing when the estimate times out under a waiting Add, and lets the next click save the defaults"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "sends by itself after an edit made before Add was clicked"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "still loads the values of an exercise selected while another is being saved"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "waits for the pending estimate, then adds the selected exercise once with its own six values"
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-helpers.test.js",
@@ -4811,6 +4963,10 @@
         "file": "static/js/modules/__tests__/volume-splitter.test.js"
       },
       {
+        "cases": 12,
+        "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js"
+      },
+      {
         "cases": 27,
         "file": "static/js/modules/__tests__/week-counts-schedules.test.js"
       },
@@ -4831,7 +4987,7 @@
         "file": "static/js/modules/__tests__/workout-log.test.js"
       },
       {
-        "cases": 10,
+        "cases": 36,
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js"
       },
       {
@@ -4851,7 +5007,7 @@
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 899,
-    "total_files": 33
+    "total_cases": 937,
+    "total_files": 34
   }
 }

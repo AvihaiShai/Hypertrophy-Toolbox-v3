@@ -9,7 +9,7 @@ import { metricValue, setMeasurement, weightUnit, workoutError } from './measure
 import { showToast } from './toast.js';
 import { isHandledApiError, logApiError } from './fetch-wrapper.js';
 import { postPlanEdit } from './plan-membership.js';
-import { notifyVolumeAffectingPlanChange } from './workout-plan-events.js';
+import { holdAddWarning, notifyVolumeAffectingPlanChange } from './workout-plan-events.js';
 import {
     ALL,
     buildAddExercisePayload,
@@ -17,9 +17,14 @@ import {
     collectMissingAddFields,
     collectMissingRequiredSelections,
 } from './workout-plan-helpers.js';
-import { neutralizeEstimateState } from './workout-plan-estimates.js';
+import {
+    estimatePending,
+    guardEstimateStart,
+    neutralizeEstimateState,
+    pendingEstimateOutcome,
+} from './workout-plan-estimates.js';
 import { workoutPlanState } from './workout-plan-state.js';
-import { WORKOUT_CONTROL_DEFAULTS } from './workout-controls-persistence.js';
+import { WORKOUT_CONTROL_DEFAULTS, WORKOUT_CONTROL_IDS } from './workout-controls-persistence.js';
 
 const addExerciseDeps = {
     refreshPlan: () => {},
@@ -246,6 +251,119 @@ export function handleAddExercise(e) {
         }
     }
 
+    // The six controls still hold the previous exercise's values until the
+    // selected exercise's estimate lands (#1097). Wait for it, then read them.
+    if (estimatePending()) {
+        void addAfterPendingEstimate();
+        return;
+    }
+
+    addDisplayedExercise();
+}
+
+const ADD_SELECTION_IDS = ['exercise', 'routine'];
+const SELECTION_CHANGED = 'The exercise or routine changed, so nothing was added. '
+    + 'Check the values, then select Add Exercise again.';
+const ESTIMATE_STOPPED = 'Suggested values stopped loading, so nothing was added. '
+    + 'Check the values, then select Add Exercise again.';
+
+let waitingAdd = null;
+
+const selectedValue = id => document.getElementById(id)?.value || '';
+
+function waitingSelectionKept() {
+    return ADD_SELECTION_IDS.every(id => selectedValue(id) === waitingAdd[id]);
+}
+
+// A changed exercise or routine ends the wait at once. It does not wait for the
+// new estimate, and selecting the first exercise again does not bring it back.
+function cancelWaitingAddOnChange() {
+    if (waitingAdd && !waitingSelectionKept()) releaseWaitingAdd(SELECTION_CHANGED);
+}
+
+// An edit made while Add waits may be unfinished when the estimate lands, such
+// as the first digit of a weight. The row then waits for the next click.
+function noteWaitingEdit() {
+    if (waitingAdd) waitingAdd.edited = true;
+}
+
+// toast.js shows a message for this long unless a caller asks otherwise.
+const WARNING_SHOWN_MS = 3000;
+
+function releaseWaitingAdd(message) {
+    for (const id of ADD_SELECTION_IDS) {
+        waitingAdd.fields[id]?.removeEventListener('change', cancelWaitingAddOnChange);
+    }
+    for (const control of waitingAdd.controls) control.removeEventListener('input', noteWaitingEdit);
+    waitingAdd.listRebuilds?.disconnect();
+    waitingAdd = null;
+    isExerciseSubmissionPending = false;
+    setAddExerciseButtonLoading(false);
+    if (message) {
+        showToast('warning', message);
+        holdAddWarning(WARNING_SHOWN_MS);
+    }
+}
+
+const WAITING_ADD_ENDED = 'The exercise waiting to be added was not added. ';
+
+/**
+ * Ends a waiting Add before a Clear Plan or Starter Plan request is sent.
+ *
+ * The Add was clicked first and has not been sent, so plan-membership.js cannot
+ * keep it on its side of that request. Sent later, it would put a row into the
+ * cleared or newly generated plan. No message is shown here: the caller puts
+ * the returned sentence in front of its own result message, so the page's one
+ * toast says both.
+ * @returns {string} that sentence, or '' when no Add was waiting
+ */
+export function endWaitingAdd() {
+    if (!waitingAdd) return '';
+    releaseWaitingAdd();
+    return WAITING_ADD_ENDED;
+}
+
+async function addAfterPendingEstimate() {
+    const ticket = { fields: {}, edited: false };
+    ticket.controls = WORKOUT_CONTROL_IDS.map(id => document.getElementById(id)).filter(Boolean);
+    for (const control of ticket.controls) control.addEventListener('input', noteWaitingEdit);
+    for (const id of ADD_SELECTION_IDS) {
+        ticket[id] = selectedValue(id);
+        ticket.fields[id] = document.getElementById(id);
+        ticket.fields[id]?.addEventListener('change', cancelWaitingAddOnChange);
+    }
+    // A filter rebuilds the exercise list and can drop the selection without a
+    // change event (filters.js updateExerciseDropdown).
+    if (ticket.fields.exercise) {
+        ticket.listRebuilds = new MutationObserver(cancelWaitingAddOnChange);
+        ticket.listRebuilds.observe(ticket.fields.exercise, { childList: true });
+    }
+    waitingAdd = ticket;
+    isExerciseSubmissionPending = true;
+    setAddExerciseButtonLoading(true);
+
+    const outcome = await pendingEstimateOutcome();
+    if (waitingAdd !== ticket) return;
+
+    if (!waitingSelectionKept()) {
+        releaseWaitingAdd(SELECTION_CHANGED);
+    } else if (outcome === 'failed') {
+        // The defaults now shown are not this exercise's values and the user has
+        // not seen them, so the next click sends them, not this one.
+        releaseWaitingAdd(`Suggested values for ${ticket.exercise} could not be loaded, so it was not added. `
+            + 'Check the values, then select Add Exercise again.');
+    } else if (outcome !== 'applied') {
+        releaseWaitingAdd(ESTIMATE_STOPPED);
+    } else if (ticket.edited) {
+        releaseWaitingAdd(`Your changes were kept, so ${ticket.exercise} was not added yet. `
+            + 'Check the values, then select Add Exercise again.');
+    } else {
+        releaseWaitingAdd();
+        addDisplayedExercise();
+    }
+}
+
+function addDisplayedExercise() {
     for (const [id, label] of Object.entries(COUNT_INPUT_LABELS)) {
         if (document.getElementById(id)?.validity.badInput) {
             showToast('warning', `${label} must be a whole number of at least 1.`);
@@ -316,6 +434,7 @@ async function sendExerciseData(exerciseData) {
 
     isExerciseSubmissionPending = true;
     setAddExerciseButtonLoading(true);
+    const noEstimateStartedSince = guardEstimateStart();
 
     try {
         const data = await postPlanEdit('/add_exercise', exerciseData, { showErrorToast: false });
@@ -345,7 +464,11 @@ async function sendExerciseData(exerciseData) {
         // displayed, so it must not falsely claim to have produced it. Neutralize
         // the estimate-only UI — display/state cleanup only; the six controls and
         // their stored record are untouched.
-        neutralizeEstimateState();
+        //
+        // #1097: an exercise selected while this row was being saved has its own
+        // estimate on the way. Cancelling it would leave this row's values in
+        // the controls under the new exercise.
+        if (noEstimateStartedSince()) neutralizeEstimateState();
     } catch (error) {
         logApiError('Error adding exercise:', error);
         showToast(isHandledApiError(error) ? 'warning' : 'error', workoutError(error.message) || 'Failed to add exercise');

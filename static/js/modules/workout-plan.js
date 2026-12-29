@@ -20,6 +20,7 @@ import {
     bindEstimateTraceToggle,
     guardEffortDraft,
     initializeWeightDirtyTracking,
+    markCountEdited,
     markEffortEdited,
     neutralizeEstimateState,
     resetWeightUserDirty,
@@ -431,6 +432,8 @@ function initializeWorkoutControlsPersistence() {
         const input = document.getElementById(id);
         if (!input) return;
         input.addEventListener('input', () => {
+            // A typed sets or reps value survives a pending estimate (#1097).
+            markCountEdited(id);
             if (id === 'rir' || id === 'rpe') {
                 markEffortEdited();
                 const pair = !input.validity.badInput && effortPair(id, input.value);

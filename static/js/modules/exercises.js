@@ -1,6 +1,7 @@
 import { showToast } from './toast.js';
 import { isGenerationError } from './page-generation.js';
 import { fetchWorkoutPlan, resetWorkoutControlsToDefaults } from './workout-plan.js';
+import { endWaitingAdd } from './workout-plan-add-exercise.js';
 import { notifyVolumeAffectingPlanChange } from './workout-plan-events.js';
 import { postPlanEdit } from './plan-membership.js';
 
@@ -42,6 +43,7 @@ export async function removeExercise(exerciseId) {
 }
 
 export async function clearWorkoutPlan() {
+    let addNote = '';
     try {
         // Close the modal
         const modal = document.getElementById('clearPlanModal');
@@ -52,13 +54,16 @@ export async function clearWorkoutPlan() {
             }
         }
 
+        // #1097: an Add Exercise still waiting for its estimate ends here, at
+        // the confirmation. The controls are reset only after a successful clear.
+        addNote = endWaitingAdd();
         const result = await postPlanEdit('/clear_workout_plan', null, {
             headers: { 'Content-Type': 'application/json' },
             showLoading: false,
             showErrorToast: false,
             useDefaultHeaders: false
         });
-        showToast(result.message || 'Workout plan cleared successfully!');
+        showToast(addNote + (result.message || 'Workout plan cleared successfully!'));
         fetchWorkoutPlan(); // Refresh the table to show empty state
         notifyVolumeAffectingPlanChange('clear-workout-plan');
         // KI-005 criterion 4: Clear Plan resets the six Workout Controls to
@@ -68,6 +73,6 @@ export async function clearWorkoutPlan() {
     } catch (error) {
         if (isGenerationError(error)) return;
         console.error('Error clearing workout plan:', error);
-        showToast(`Unable to clear workout plan: ${error.message}`, true);
+        showToast(`${addNote}Unable to clear workout plan: ${error.message}`, true);
     }
 }
