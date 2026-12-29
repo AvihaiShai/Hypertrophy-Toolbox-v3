@@ -6,6 +6,7 @@ import random
 
 import pytest
 
+from scripts.evaluate_routine_review import labels_template
 from utils._profile_estimator.core_math import imperial_load_grid
 from utils.database import DatabaseHandler, upsert_user_profile_demographics
 from utils.effective_sets import ContributionMode, CountingMode
@@ -57,6 +58,21 @@ def test_equipment_readers(old, new):
     for selected, stored in ((old, new), (new, old)):
         selector = PlanGenerator(GeneratorConfig(equipment_whitelist=[selected])).selector
         assert selector._is_exercise_allowed({"equipment": stored})
+        _check_judged_equipment(selected, stored)
+
+
+def _check_judged_equipment(reviewed, stored):
+    item = {
+        "name": "Raise", "equipment": reviewed,
+        "movement_pattern": "lower_isolation", "movement_subpattern": "calf_raise",
+    }
+    judged = {"exercises": [item], "utility_candidates": []}
+    row = dict(item, equipment=stored)
+    template = labels_template(judged, {"Raise": row}, [], staples=())
+    assert template["exercise_details"]["Raise"].startswith(f"equipment: {stored};")
+    for change in ({"equipment": "Band"}, {"movement_pattern": "hinge"}, {"movement_subpattern": "other"}):
+        with pytest.raises(ValueError, match="no longer matches"):
+            labels_template(judged, {"Raise": row | change}, [], staples=())
 
 
 def test_role_and_detail_calculation_identities():
@@ -159,7 +175,10 @@ def _training_results(db, rows):
         results[mode] = _volume(mode)
     for resolve in (False, True):
         results["patterns", resolve] = calculate_pattern_coverage(resolve_catalog_patterns=resolve)
-    results["fatigue"] = compute_weekly_fatigue(), build_fatigue_page_context("this_week", today=date(2026, 12, 1))
+    page = build_fatigue_page_context("this_week", today=date(2026, 12, 1))
+    assert page["logged_has_data"] and page["logged_stimulus"] > 0
+    assert any(bar["muscle"] == "Lower Back" and bar["score"] > 0 for bar in page["muscles_logged"])
+    results["fatigue"] = compute_weekly_fatigue(), page
     results["review"] = build_routine_review(db=db)
     results["tiers"] = {r["exercise_name"]: classify_tier(r) for r in rows}
     for system in ("imperial", "metric"):
@@ -218,6 +237,14 @@ def test_seed_readers_before_and_after_label_changes(catalog):
         if r["exercise_name"] in stretches:
             primary = r["primary_muscle_group"]
             assert _infer_pattern("Hold", primary) == _infer_pattern(None, primary), r["exercise_name"]
+    # Score reps for the renamed role. Omit weights so history cannot override the estimator.
+    db.execute_query("""
+        INSERT INTO workout_log (workout_plan_id, routine, exercise, planned_sets,
+                                 scored_min_reps, scored_max_reps, scored_rir, created_at)
+        SELECT p.id, p.routine, p.exercise, p.sets, 6, 8, 2, '2026-12-01'
+        FROM user_selection p JOIN exercises e ON e.exercise_name = p.exercise
+        WHERE e.tertiary_muscle_group = 'Erectors'
+    """)
     before = _training_results(db, rows)
     candidates = _candidates(db, rows)
     assert len(candidates) == len(rows) and any(candidates.values())

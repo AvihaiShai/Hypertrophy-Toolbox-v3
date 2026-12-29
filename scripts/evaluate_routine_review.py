@@ -495,6 +495,8 @@ def labels_template(
     awaiting ``counted`` or ``excluded``). ``exercise_details`` never shows a
     catalog muscle column.
     """
+    from utils.exercise_labels import CATALOG_EQUIPMENT
+
     names = [*staples, *(item["name"] for item in judged_set["exercises"])]
     utility = list(judged_set["utility_candidates"])
     if len(set(names)) != len(names):
@@ -504,12 +506,11 @@ def labels_template(
         raise ValueError(f"Not in the catalog: {missing}")
     for item in judged_set["exercises"]:
         row = catalog[item["name"]]
-        current = (
-            _text(row.get("equipment")),
-            bucket_key(row.get("movement_pattern")),
-            _text(row.get("movement_subpattern")),
-        )
-        if current != (item["equipment"], item["movement_pattern"], item["movement_subpattern"]):
+        if (
+            CATALOG_EQUIPMENT.display(_text(row.get("equipment"))) != CATALOG_EQUIPMENT.display(item["equipment"])
+            or bucket_key(row.get("movement_pattern")) != item["movement_pattern"]
+            or _text(row.get("movement_subpattern")) != item["movement_subpattern"]
+        ):
             raise ValueError(f"The catalog no longer matches the judged set for {item['name']!r}.")
     return {
         "instructions": LABEL_INSTRUCTIONS,
