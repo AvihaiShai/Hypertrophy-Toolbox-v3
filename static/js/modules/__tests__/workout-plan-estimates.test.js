@@ -20,9 +20,13 @@ import { showToast } from '../toast.js';
 
 const el = id => document.getElementById(id);
 const stored = () => JSON.parse(sessionStorage.getItem('hypertrophy_workout_controls_v1'));
+// Bodyweight exercises as the Plan page lists them (#1076).
+const DEFAULT_WEIGHTS = '{"Push Up": {"weight": 0.0, "hint": "added_load"}, "Pull Up": {"weight": 0.0, "hint": "added_load"}}';
+const OPTIONS = '<option>Squat</option><option>Curl</option><option>Row</option><option>Push Up</option><option>Pull Up</option>';
 let plan;
 
-beforeEach(async () => {
+/** Load the page's modules on a fresh document. `lookup` null leaves the data block out. */
+async function openPage({ lookup = DEFAULT_WEIGHTS, options = OPTIONS } = {}) {
     vi.resetModules();
     vi.resetAllMocks();
     vi.useFakeTimers();
@@ -34,7 +38,8 @@ beforeEach(async () => {
     document.body.innerHTML = `
         <main id="workout">
             <input type="hidden" id="routine" value="A">
-            <select id="exercise"><option>Squat</option><option>Curl</option><option>Row</option></select>
+            <select id="exercise">${options}</select>
+            <label for="weight">Weight (<span data-entry-unit>kg</span>)<small id="weight-hand-hint" class="weight-hand-hint" hidden> (per hand)</small><small id="weight-load-hint" class="weight-hand-hint" hidden> (added load)</small></label>
             <input type="number" id="weight" data-measurement="weight" min="0" step="any" value="25">
             <input type="number" id="sets" min="1" value="3">
             <input type="number" id="rir" min="0" max="10" step="1" value="3">
@@ -45,14 +50,18 @@ beforeEach(async () => {
             <button id="workout-estimate-trace-toggle" type="button" aria-expanded="false" hidden></button>
             <div id="workout-estimate-trace" hidden></div>
             <table><tbody id="workout_plan_table_body"></tbody></table>
-        </main>`;
+        </main>
+        ${lookup === null ? '' : `<script type="application/json" id="exercise-default-weights">${lookup}</script>`}`;
     plan = await import('../workout-plan.js');
     api.get.mockResolvedValue({ data: [] });
     postPlanEdit.mockResolvedValue({ ok: true });
     plan.initializeWorkoutPlanHandlers();
-});
+}
+
+beforeEach(() => openPage());
 
 afterEach(() => {
+    delete document.documentElement.dataset.measurementSystem;
     vi.unstubAllGlobals();
     vi.useRealTimers();
     vi.restoreAllMocks();
@@ -529,4 +538,345 @@ it('clears the marker and releases Add when the selection is dropped without a c
     expect(warnings()).toEqual([expect.stringMatching(/nothing was added/i)]);
     expect(addButton().disabled).toBe(false);
     expect(displayed()).toEqual(PREVIOUS);
+});
+
+// Issue #1076 — Bodyweight exercises default to no added weight, also when the
+// estimate request fails.
+const LOADING_FAILED = 'Suggested values could not be loaded. Default values are shown. Check them before adding.';
+const notLoaded = exercise => `Suggested values for ${exercise} could not be loaded, so it was not added. `
+    + 'Check the values, then select Add Exercise again.';
+const NO_ADDED_WEIGHT = { ...DEFAULTS, weight: 0 };
+// The server's reply when it failed before reading the catalog row.
+const UNREAD_ROW = { ...DEFAULTS, source: 'default', reason: 'default_missing' };
+const handHint = () => el('weight-hand-hint');
+const loadHint = () => el('weight-load-hint');
+const describedBy = () => el('weight').getAttribute('aria-describedby');
+
+/** Select an exercise and hold its estimate. */
+function selectHeld(exercise) {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    showValues(PREVIOUS);
+    const held = holdEstimates();
+    select(exercise);
+    return held;
+}
+
+function expectShown(values) {
+    // Number('') is 0, so an empty Weight would pass the comparison below.
+    expect(el('weight').value).not.toBe('');
+    expect(displayed()).toEqual(values);
+}
+
+it.each([
+    ['listed', 'Push Up', NO_ADDED_WEIGHT],
+    ['unlisted', 'Curl', DEFAULTS],
+])('shows the defaults and one warning when the estimate of a %s exercise fails', async (_, exercise, values) => {
+    const held = selectHeld(exercise);
+    held[0].reject(new Error('offline'));
+    await flush();
+    expectShown(values);
+    expect(warnings()).toEqual([LOADING_FAILED]);
+    expect(addButton().disabled).toBe(false);
+    expect(stored()).toMatchObject({ weight: String(values.weight) });
+});
+
+it('writes nothing and shows no warning when the estimate of a replaced selection fails', async () => {
+    const held = selectHeld('Push Up');
+    select('Row');
+    held[0].reject(new Error('offline'));
+    await flush();
+    expectShown(PREVIOUS);
+    expect(warnings()).toEqual([]);
+    held[1].resolve({ data: ROW });
+    await flush();
+    expectShown(ROW);
+    expect(warnings()).toEqual([]);
+});
+
+it.each(['Push Up', 'Curl'])('keeps a weight typed before the estimate of %s fails', async exercise => {
+    const held = selectHeld(exercise);
+    edit('weight', 33);
+    held[0].reject(new Error('offline'));
+    await flush();
+    expectShown({ ...DEFAULTS, weight: 33 });
+    expect(warnings()).toEqual([LOADING_FAILED]);
+});
+
+it.each(['metric', 'imperial'])('shows a weight of 0 as 0 in %s units, from a reply and from a failed request', async system => {
+    document.documentElement.dataset.measurementSystem = system;
+    const held = selectHeld('Push Up');
+    held[0].resolve({ data: { ...NO_ADDED_WEIGHT, source: 'default', reason: 'default_no_reference' } });
+    await flush();
+    expect(el('weight').value).toBe('0');
+    select('Pull Up');
+    el('weight').value = '60';
+    held[1].reject(new Error('offline'));
+    await flush();
+    expect(el('weight').value).toBe('0');
+    addButton().click();
+    expect(postPlanEdit).toHaveBeenCalledExactlyOnceWith(...added('Pull Up', NO_ADDED_WEIGHT));
+});
+
+it('treats a default reply for an unread row as a failed request when the exercise is listed', async () => {
+    const held = selectHeld('Push Up');
+    held[0].resolve({ data: UNREAD_ROW });
+    await flush();
+    expectShown(NO_ADDED_WEIGHT);
+    expect(warnings()).toEqual([LOADING_FAILED]);
+});
+
+it.each([
+    ['an unread row of an unlisted exercise', 'Curl', UNREAD_ROW],
+    ['an unread row that already has the listed weight', 'Push Up', { ...UNREAD_ROW, weight: 0 }],
+    ['no reference lift', 'Push Up', { ...NO_ADDED_WEIGHT, source: 'default', reason: 'default_no_reference' }],
+    ['a logged weight', 'Push Up', { ...CURL, weight: 10, source: 'log', reason: 'log' }],
+])('applies a reply for %s as it is and shows no warning', async (_, exercise, reply) => {
+    const held = selectHeld(exercise);
+    held[0].resolve({ data: { ...reply, trace: { source: reply.source, steps: [{ label: 'Step' }] } } });
+    await flush();
+    expectShown(Object.fromEntries(Object.keys(DEFAULTS).map(key => [key, reply[key]])));
+    expect(warnings()).toEqual([]);
+    expect(el('workout-estimate-trace-toggle').hidden).toBe(false);
+});
+
+it.each([
+    ['is rejected', request => request.reject(new Error('offline'))],
+    ['replies for an unread row', request => request.resolve({ data: UNREAD_ROW })],
+])('saves nothing and shows only the not-added warning when the estimate %s under a waiting Add of a listed exercise', async (_, settle) => {
+    const held = selectHeld('Push Up');
+    addButton().click();
+    settle(held[0]);
+    await flush();
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(postPlanEdit).not.toHaveBeenCalled();
+    expect(warnings()).toEqual([notLoaded('Push Up')]);
+    expectShown(NO_ADDED_WEIGHT);
+    expect(addButton().disabled).toBe(false);
+    addButton().click();
+    expect(postPlanEdit).toHaveBeenCalledExactlyOnceWith(...added('Push Up', NO_ADDED_WEIGHT));
+});
+
+/** Cancel a waiting Add of Curl by selecting Push Up, whose estimate then fails. */
+async function failUnderCancellation() {
+    const held = selectHeld('Curl');
+    addButton().click();
+    select('Push Up');
+    await vi.advanceTimersByTimeAsync(1000);
+    held[1].reject(new Error('offline'));
+    await flush();
+    expectShown(NO_ADDED_WEIGHT);
+    expect(warnings()).toEqual([expect.stringMatching(/changed, so nothing was added/i)]);
+}
+
+it('shows the failed-estimate warning once, after the cancellation of a waiting Add has been on screen', async () => {
+    await failUnderCancellation();
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(warnings()).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(warnings()).toEqual([expect.any(String), LOADING_FAILED]);
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(warnings()).toHaveLength(2);
+    expect(postPlanEdit).not.toHaveBeenCalled();
+});
+
+it.each([
+    ['another exercise is selected', () => select('Row')],
+    ['the same exercise is selected again', () => { select('Row'); select('Push Up'); }],
+    ['the selection is cleared', () => select('')],
+    ['the exercise is added', () => addButton().click()],
+    ['the units are switched', () => { document.documentElement.dataset.measurementSystem = 'imperial'; }],
+])('drops the deferred failed-estimate warning when %s first', async (_, act) => {
+    await failUnderCancellation();
+    act();
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(warnings()).toHaveLength(1);
+});
+
+it('stays silent when refreshing the shown estimate for other units fails', async () => {
+    const held = selectHeld('Push Up');
+    held[0].resolve({ data: { ...NO_ADDED_WEIGHT, trace: { source: 'default', steps: [{ label: 'Step' }] } } });
+    await flush();
+    document.documentElement.dataset.measurementSystem = 'imperial';
+    document.dispatchEvent(new Event('measurements:changed'));
+    expect(held.length).toBeGreaterThan(1);
+    // Pages of earlier tests may ask too. This page's listener was added last.
+    held.at(-1).reject(new Error('offline'));
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(warnings()).toEqual([]);
+    expect(el('weight').value).toBe('0');
+});
+
+// The refresh after a unit switch reads the same endpoint as a selection, and
+// "Reset to suggestion" writes what it kept into the controls.
+const NO_REFERENCE = { ...NO_ADDED_WEIGHT, source: 'default', reason: 'default_no_reference' };
+const LOGGED = { ...CURL, weight: 10, source: 'log', reason: 'log' };
+const explained = reply => ({
+    ...reply,
+    fatigue_context: { headline: 'Chest is fresh' },
+    trace: { source: reply.source, steps: [{ label: 'Step' }] },
+});
+const traceToggle = () => el('workout-estimate-trace-toggle');
+const resetToSuggestion = () => document.querySelector('[data-fatigue-nudge-reset]');
+const otherUnits = system => (system === 'metric' ? 'imperial' : 'metric');
+
+/** Show an explained estimate, switch units, and answer the refresh that follows. */
+async function refreshForOtherUnits({ exercise, shown, from, refreshed, openFirst = false }) {
+    document.documentElement.dataset.measurementSystem = from;
+    const held = selectHeld(exercise);
+    held[0].resolve({ data: explained(shown) });
+    await flush();
+    if (openFirst) {
+        traceToggle().click();
+        // The reset control is on the page, so its absence later means something.
+        expect(resetToSuggestion()).not.toBeNull();
+    }
+    const draft = stored();
+    document.documentElement.dataset.measurementSystem = otherUnits(from);
+    document.dispatchEvent(new Event('measurements:changed'));
+    // Pages of earlier tests may ask too. This page's listener was added last.
+    held.at(-1).resolve({ data: explained(refreshed) });
+    await flush();
+    return draft;
+}
+
+it.each([
+    ['metric', true],
+    ['metric', false],
+    ['imperial', true],
+    ['imperial', false],
+])('keeps no added weight when the refresh after leaving %s units replies for an unread row (trace open first: %s)', async (from, openFirst) => {
+    const draft = await refreshForOtherUnits({ exercise: 'Push Up', shown: NO_REFERENCE, from, refreshed: UNREAD_ROW, openFirst });
+    // Open the trace whatever its state: pages of earlier tests share the document
+    // and may have closed it, and the page still renders what it kept.
+    if (el('workout-estimate-trace').hidden) traceToggle().click();
+    resetToSuggestion()?.click();
+    expect(el('weight').value).toBe('0');
+    expect(displayed()).toEqual(NO_ADDED_WEIGHT);
+    expect(stored()).toEqual(draft);
+    addButton().click();
+    expect(postPlanEdit).toHaveBeenCalledExactlyOnceWith(...added('Push Up', NO_ADDED_WEIGHT));
+    // The reply is dropped like a failed refresh: no trace, no reset control, no message.
+    expect(traceToggle().hidden).toBe(true);
+    expect(el('workout-estimate-trace').textContent).toBe('');
+    expect(resetToSuggestion()).toBeNull();
+    expect(warnings()).toEqual([]);
+});
+
+it.each([
+    ['the listed weight', 'Push Up', NO_REFERENCE],
+    ['an unread row that already has the listed weight', 'Push Up', { ...UNREAD_ROW, weight: 0 }],
+    ['a logged weight of a listed exercise', 'Push Up', LOGGED],
+    ['an unread row of an unlisted exercise', 'Curl', UNREAD_ROW],
+])('keeps a refreshed estimate with %s, so Reset to suggestion restores it', async (_, exercise, refreshed) => {
+    await refreshForOtherUnits({ exercise, shown: { ...refreshed, weight: 0, sets: 9 }, from: 'imperial', refreshed });
+    // A refresh explains the estimate and leaves the controls alone.
+    expect(el('weight').value).toBe('0');
+    expect(el('sets').value).toBe('9');
+    traceToggle().click();
+    resetToSuggestion().click();
+    expect(el('weight').value).toBe(String(refreshed.weight));
+    expect(el('sets').value).toBe(String(refreshed.sets));
+    expect(stored()).toMatchObject({ weight: String(refreshed.weight), sets: String(refreshed.sets) });
+    addButton().click();
+    expect(postPlanEdit).toHaveBeenCalledExactlyOnceWith(...added(exercise, { ...refreshed, sets: refreshed.sets }));
+    expect(warnings()).toEqual([]);
+});
+
+it.each([
+    ['is absent', null],
+    ['is empty', ''],
+    ['is malformed', '{"Push Up": '],
+    ['is an array', '[{"weight": 0, "hint": "added_load"}]'],
+    ['is null', 'null'],
+    ['has a null entry', '{"Push Up": null}'],
+    ['has a text weight', '{"Push Up": {"weight": "0", "hint": "added_load"}}'],
+    ['has a non-finite weight', '{"Push Up": {"weight": 1e999, "hint": "added_load"}}'],
+    ['has a negative weight', '{"Push Up": {"weight": -5, "hint": "added_load"}}'],
+])('falls back to the generic default when the default-weight block %s', async (_, lookup) => {
+    await openPage({ lookup });
+    const held = selectHeld('Push Up');
+    expect(loadHint().hidden).toBe(true);
+    held[0].reject(new Error('offline'));
+    await flush();
+    expectShown(DEFAULTS);
+    expect(warnings()).toEqual([LOADING_FAILED]);
+});
+
+it.each(['constructor', '__proto__', 'toString'])('does not find an exercise named %s in the default weights by accident', async exercise => {
+    await openPage({ options: `${OPTIONS}<option>${exercise}</option>` });
+    const held = selectHeld(exercise);
+    expect(loadHint().hidden).toBe(true);
+    held[0].reject(new Error('offline'));
+    await flush();
+    expectShown(DEFAULTS);
+    expect(warnings()).toEqual([LOADING_FAILED]);
+});
+
+it('shows the added-load hint while a listed exercise is selected, before and without an estimate', async () => {
+    expect(describedBy()).toBeNull();
+    const held = selectHeld('Push Up');
+    expect(loadHint().hidden).toBe(false);
+    expect(describedBy()).toBe('weight-load-hint');
+    held[0].reject(new Error('offline'));
+    await flush();
+    expect(loadHint().hidden).toBe(false);
+    expect(describedBy()).toBe('weight-load-hint');
+    select('Curl');
+    expect(loadHint().hidden).toBe(true);
+    expect(el('weight').hasAttribute('aria-describedby')).toBe(false);
+    select('Pull Up');
+    expect(loadHint().hidden).toBe(false);
+    select('');
+    expect(loadHint().hidden).toBe(true);
+    expect(el('weight').hasAttribute('aria-describedby')).toBe(false);
+});
+
+it('describes the weight by the per-hand hint only while that hint is shown', async () => {
+    const held = selectHeld('Row');
+    held[0].resolve({ data: { ...ROW, source: 'log', is_dumbbell: true } });
+    await flush();
+    expect(handHint().hidden).toBe(false);
+    expect(describedBy()).toBe('weight-hand-hint');
+    // The two hints contradict each other, so they never overlap, not even while the estimate loads.
+    select('Push Up');
+    expect(handHint().hidden).toBe(true);
+    expect(loadHint().hidden).toBe(false);
+    expect(describedBy()).toBe('weight-load-hint');
+    select('Row');
+    held[2].resolve({ data: { ...ROW, source: 'log', is_dumbbell: true } });
+    await flush();
+    expect(describedBy()).toBe('weight-hand-hint');
+    select('');
+    expect(handHint().hidden).toBe(true);
+    expect(el('weight').hasAttribute('aria-describedby')).toBe(false);
+});
+
+it('shows the added-load hint for a listed exercise that is selected when the page opens', async () => {
+    await openPage({ options: OPTIONS.replace('<option>Push Up', '<option selected>Push Up') });
+    expect(el('exercise').value).toBe('Push Up');
+    expect(loadHint().hidden).toBe(false);
+    expect(describedBy()).toBe('weight-load-hint');
+});
+
+it('follows a rebuilt exercise list that sends no change event', async () => {
+    selectHeld('Push Up');
+    el('exercise').innerHTML = '<option value="">Select Exercise</option><option selected>Push Up</option>';
+    await flush();
+    expect(loadHint().hidden).toBe(false);
+    el('exercise').innerHTML = '<option value="">Select Exercise</option><option>Push Up</option>';
+    await flush();
+    expect(loadHint().hidden).toBe(true);
+    expect(el('weight').hasAttribute('aria-describedby')).toBe(false);
+});
+
+it('keeps the added-load hint after the exercise is added, because it stays selected', async () => {
+    const held = selectHeld('Push Up');
+    held[0].resolve({ data: { ...NO_ADDED_WEIGHT, source: 'default', reason: 'default_no_reference' } });
+    await flush();
+    addButton().click();
+    await flush();
+    expect(postPlanEdit).toHaveBeenCalledExactlyOnceWith(...added('Push Up', NO_ADDED_WEIGHT));
+    expect(el('exercise').value).toBe('Push Up');
+    expect(loadHint().hidden).toBe(false);
+    expect(describedBy()).toBe('weight-load-hint');
 });

@@ -29,7 +29,7 @@ import { showAutoBackupBanner } from './modules/program-backup.js';
 import { initializeBackupCenter } from './modules/backup-center.js';
 import { initializePlanVolumePanel } from './modules/plan_volume_panel.js';
 import { initializeRoutineReview } from './modules/routine-review.js';
-import { notifyVolumeAffectingPlanChange } from './modules/workout-plan-events.js';
+import { holdAddWarning, notifyVolumeAffectingPlanChange } from './modules/workout-plan-events.js';
 import { postPlanEdit } from './modules/plan-membership.js';
 import { endWaitingAdd } from './modules/workout-plan-add-exercise.js';
 import { initializeRecoveryNotice } from './modules/recovery-notice.js';
@@ -61,7 +61,11 @@ window.generateStarterPlan = async function() {
     const submitBtn = document.getElementById('generatePlanSubmit');
     const originalText = submitBtn.innerHTML;
     let addNote = '';
-    const report = (type, message) => showToast(type, addNote + message);
+    const report = (type, message) => {
+        showToast(type, addNote + message);
+        // A late estimate failure must not replace the note (#1076).
+        if (addNote) holdAddWarning();
+    };
 
     try {
         // Show loading state

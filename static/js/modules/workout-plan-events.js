@@ -77,15 +77,25 @@ const PLAN_ROW_GONE = 'This exercise is no longer in the plan. Nothing was saved
 
 // A waiting Add Exercise that saved nothing says so in a warning (#1097). The
 // page has one toast and the newest message replaces it, so a routine
-// confirmation from the same user action waits while the warning is on screen.
+// confirmation from the same user action waits while the warning is on screen,
+// and so does the warning about a failed estimate (#1076).
 let addWarningUntil = 0;
 
-export function holdAddWarning(milliseconds) {
+// toast.js shows a message for this long unless a caller asks otherwise.
+const WARNING_SHOWN_MS = 3000;
+
+/** Call after showing any message that says a waiting Add saved nothing. */
+export function holdAddWarning(milliseconds = WARNING_SHOWN_MS) {
     addWarningUntil = Date.now() + milliseconds;
 }
 
+/** Milliseconds until that message has had its time on screen, or 0. */
+export function addWarningRemaining() {
+    return Math.max(0, addWarningUntil - Date.now());
+}
+
 export function addWarningShowing() {
-    return Date.now() < addWarningUntil;
+    return addWarningRemaining() > 0;
 }
 
 export function notifyVolumeAffectingPlanChange(reason) {

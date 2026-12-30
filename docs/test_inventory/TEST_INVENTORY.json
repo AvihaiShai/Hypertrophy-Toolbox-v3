@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 1132
+      "tests": 1149
     },
     "specs": [
       {
@@ -249,14 +249,14 @@
       {
         "in_required_functional_set": true,
         "spec": "workout-plan.spec.ts",
-        "tests": 211
+        "tests": 228
       }
     ],
     "total_spec_files": 36,
-    "total_tests": 1445
+    "total_tests": 1462
   },
   "pytest": {
-    "collected_deterministic": 8499,
+    "collected_deterministic": 8536,
     "deterministic_files": 213,
     "environment_dependent_files": [
       {
@@ -783,7 +783,7 @@
       },
       {
         "file": "tests/test_profile_estimator.py",
-        "tests": 106
+        "tests": 136
       },
       {
         "file": "tests/test_profile_estimator_contract.py",
@@ -999,7 +999,7 @@
       },
       {
         "file": "tests/test_user_profile_routes.py",
-        "tests": 71
+        "tests": 73
       },
       {
         "file": "tests/test_utils_package.py",
@@ -1095,7 +1095,7 @@
       },
       {
         "file": "tests/test_workout_plan_routes.py",
-        "tests": 276
+        "tests": 281
       },
       {
         "file": "tests/test_workout_plan_service.py",
@@ -3013,6 +3013,34 @@
       },
       {
         "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
+        "name": "clears the exercise after a successful Clear Plan, so the next Add cannot save 25 kg for it"
+      },
+      {
+        "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
+        "name": "drops the failed-estimate warning when Clear Plan fails and another exercise is then selected"
+      },
+      {
+        "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
+        "name": "drops the failed-estimate warning when a Starter Plan fails and another exercise is then selected"
+      },
+      {
+        "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
+        "name": "drops the failed-estimate warning when a Starter Plan is generated and another exercise is then selected"
+      },
+      {
+        "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
+        "name": "drops the failed-estimate warning when another tab finishes a replacement and another exercise is then selected"
+      },
+      {
+        "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
+        "name": "drops the failed-estimate warning when another tab starts a replacement and another exercise is then selected"
+      },
+      {
+        "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
+        "name": "drops the failed-estimate warning when the user returns to a hidden tab and another exercise is then selected"
+      },
+      {
+        "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
         "name": "drops the open draft on a removed row without posting even if removal fires blur"
       },
       {
@@ -3029,7 +3057,51 @@
       },
       {
         "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
+        "name": "keeps the not-added sentence on screen before the failed-estimate warning when Clear Plan fails"
+      },
+      {
+        "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
+        "name": "keeps the not-added sentence on screen before the failed-estimate warning when a Starter Plan fails"
+      },
+      {
+        "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
+        "name": "keeps the not-added sentence on screen before the failed-estimate warning when a Starter Plan is generated"
+      },
+      {
+        "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
+        "name": "keeps the not-added sentence on screen before the failed-estimate warning when another tab finishes a replacement"
+      },
+      {
+        "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
+        "name": "keeps the not-added sentence on screen before the failed-estimate warning when another tab starts a replacement"
+      },
+      {
+        "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
+        "name": "keeps the not-added sentence on screen before the failed-estimate warning when the user returns to a hidden tab"
+      },
+      {
+        "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
         "name": "leaves a waiting Add alone when the Starter Plan form is refused and nothing is sent"
+      },
+      {
+        "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
+        "name": "leaves the selection, the controls, the stored record and the hint alone when Clear Plan fails"
+      },
+      {
+        "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
+        "name": "never shows the failed-estimate warning after a successful Clear Plan ended the waiting Add"
+      },
+      {
+        "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
+        "name": "offers one enabled empty choice after Clear Plan when the exercise list already has an empty option"
+      },
+      {
+        "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
+        "name": "offers one enabled empty choice after Clear Plan when the exercise list has no empty option"
+      },
+      {
+        "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
+        "name": "offers one enabled empty choice after Clear Plan when the exercise list has only a disabled empty option"
       },
       {
         "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js",
@@ -4425,6 +4497,22 @@
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "applies a reply for a logged weight as it is and shows no warning"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "applies a reply for an unread row of an unlisted exercise as it is and shows no warning"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "applies a reply for an unread row that already has the listed weight as it is and shows no warning"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "applies a reply for no reference lift as it is and shows no warning"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
         "name": "blocks incomplete or invalid Add without clamping or persisting invalid effort"
       },
       {
@@ -4437,7 +4525,23 @@
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "describes the weight by the per-hand hint only while that hint is shown"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
         "name": "does not bring a cancelled Add back when the first exercise is selected again"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "does not find an exercise named __proto__ in the default weights by accident"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "does not find an exercise named constructor in the default weights by accident"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "does not find an exercise named toString in the default weights by accident"
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
@@ -4449,7 +4553,67 @@
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "drops the deferred failed-estimate warning when another exercise is selected first"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "drops the deferred failed-estimate warning when the exercise is added first"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "drops the deferred failed-estimate warning when the same exercise is selected again first"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "drops the deferred failed-estimate warning when the selection is cleared first"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "drops the deferred failed-estimate warning when the units are switched first"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
         "name": "ends a waiting Add at once when a filter drops the selection, and selecting it again adds nothing"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "falls back to the generic default when the default-weight block has a negative weight"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "falls back to the generic default when the default-weight block has a non-finite weight"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "falls back to the generic default when the default-weight block has a null entry"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "falls back to the generic default when the default-weight block has a text weight"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "falls back to the generic default when the default-weight block is absent"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "falls back to the generic default when the default-weight block is an array"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "falls back to the generic default when the default-weight block is empty"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "falls back to the generic default when the default-weight block is malformed"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "falls back to the generic default when the default-weight block is null"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "follows a rebuilt exercise list that sends no change event"
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
@@ -4474,6 +4638,22 @@
       {
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
         "name": "keeps a min_rep edit made while Add waits, on screen, in storage and in the saved row"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "keeps a refreshed estimate with a logged weight of a listed exercise, so Reset to suggestion restores it"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "keeps a refreshed estimate with an unread row of an unlisted exercise, so Reset to suggestion restores it"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "keeps a refreshed estimate with an unread row that already has the listed weight, so Reset to suggestion restores it"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "keeps a refreshed estimate with the listed weight, so Reset to suggestion restores it"
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
@@ -4502,6 +4682,34 @@
       {
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
         "name": "keeps a weight edit made while Add waits, on screen, in storage and in the saved row"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "keeps a weight typed before the estimate of Curl fails"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "keeps a weight typed before the estimate of Push Up fails"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "keeps no added weight when the refresh after leaving imperial units replies for an unread row (trace open first: false)"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "keeps no added weight when the refresh after leaving imperial units replies for an unread row (trace open first: true)"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "keeps no added weight when the refresh after leaving metric units replies for an unread row (trace open first: false)"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "keeps no added weight when the refresh after leaving metric units replies for an unread row (trace open first: true)"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "keeps the added-load hint after the exercise is added, because it stays selected"
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
@@ -4545,6 +4753,14 @@
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "saves nothing and shows only the not-added warning when the estimate is rejected under a waiting Add of a listed exercise"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "saves nothing and shows only the not-added warning when the estimate replies for an unread row under a waiting Add of a listed exercise"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
         "name": "saves nothing when the estimate fails under a waiting Add, and lets the next click save the defaults"
       },
       {
@@ -4557,11 +4773,51 @@
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "shows a weight of 0 as 0 in imperial units, from a reply and from a failed request"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "shows a weight of 0 as 0 in metric units, from a reply and from a failed request"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "shows the added-load hint for a listed exercise that is selected when the page opens"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "shows the added-load hint while a listed exercise is selected, before and without an estimate"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "shows the defaults and one warning when the estimate of a listed exercise fails"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "shows the defaults and one warning when the estimate of a unlisted exercise fails"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "shows the failed-estimate warning once, after the cancellation of a waiting Add has been on screen"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "stays silent when refreshing the shown estimate for other units fails"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
         "name": "still loads the values of an exercise selected while another is being saved"
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "treats a default reply for an unread row as a failed request when the exercise is listed"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
         "name": "waits for the pending estimate, then adds the selected exercise once with its own six values"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "writes nothing and shows no warning when the estimate of a replaced selection fails"
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-helpers.test.js",
@@ -5103,7 +5359,7 @@
         "file": "static/js/modules/__tests__/volume-splitter.test.js"
       },
       {
-        "cases": 21,
+        "cases": 39,
         "file": "static/js/modules/__tests__/waiting-add-plan-replacement.test.js"
       },
       {
@@ -5127,7 +5383,7 @@
         "file": "static/js/modules/__tests__/workout-log.test.js"
       },
       {
-        "cases": 36,
+        "cases": 82,
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js"
       },
       {
@@ -5147,7 +5403,7 @@
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 969,
+    "total_cases": 1033,
     "total_files": 35
   }
 }

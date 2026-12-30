@@ -6727,6 +6727,409 @@ test.describe('Add Exercise waits for the selected exercise estimate (#1097)', (
   });
 });
 
+test.describe('#1076 default weight of a Bodyweight exercise', () => {
+  const PUSH_UP = 'Incline Push Up';
+  const ESTIMATE = '/api/user_profile/estimate';
+  const UNITS = '/api/user_profile/measurement_system';
+  const WARNING = 'Suggested values could not be loaded. Default values are shown. Check them before adding.';
+  const GENERIC = { weight: '25', sets: '3', min_rep: '6', max_rep_range: '8', rir: '3', rpe: '7' };
+  const NO_ADDED_LOAD = { ...GENERIC, weight: '0' };
+  const SAVED = {
+    exercise: PUSH_UP, routine: ROUTINE_A, weight: 0, sets: 3, min_rep_range: 6, max_rep_range: 8, rir: 3, rpe: 7,
+  };
+  // The server's reply when it failed before it read the exercise's equipment.
+  const UNREAD_EXERCISE = {
+    weight: 25, sets: 3, min_rep: 6, max_rep: 8, rir: 3, rpe: 7, source: 'default', reason: 'default_missing',
+    is_dumbbell: false, trace: { source: 'default', steps: [{ label: 'Default starting point', value: '25 kg × 6–8' }] },
+  };
+  const INJECTED_500 = { status: 500, json: {
+    ok: false, status: 'error', message: 'Injected failure', error: { code: 'INTERNAL_ERROR', message: 'Injected failure' },
+  } };
+
+  const addButton = (page: Page) => page.locator(SELECTORS.ADD_EXERCISE_BTN);
+  const exercise = (page: Page) => page.locator(SELECTORS.EXERCISE_SEARCH);
+  const storedControls = (page: Page) => page.evaluate(() => sessionStorage.getItem('hypertrophy_workout_controls_v1'));
+
+  async function openPlan(page: Page) {
+    await loadPlan(page);
+    expect((await chooseRoutineDay(page, 'Workout A')).ok()).toBe(true);
+    await expect(page.locator('#routine')).toHaveValue(ROUTINE_A);
+  }
+
+  /** Select an exercise and wait until its estimate, or the failure of its estimate, has been handled. */
+  async function select(page: Page, name: string) {
+    await exercise(page).selectOption(name);
+    await waitForWorkoutPlanReady(page);
+  }
+
+  async function expectControls(page: Page, values: Record<string, string>) {
+    for (const [id, value] of Object.entries(values)) {
+      await expect(page.locator('#' + id), id).toHaveValue(value);
+    }
+  }
+
+  async function expectAddedLoadHint(page: Page, shown: boolean) {
+    const hint = page.locator('#weight-load-hint');
+    const weight = page.locator('#weight');
+    if (shown) {
+      await expect(hint).toBeVisible();
+      await expect(weight).toHaveAccessibleDescription(/added load/i);
+    } else {
+      await expect(hint).toBeHidden();
+      // A hidden description is still announced while the input refers to it.
+      await expect(weight).not.toHaveAccessibleDescription(/added load/i);
+    }
+  }
+
+  async function expectEstimateWarning(page: Page) {
+    const toast = page.locator(SELECTORS.TOAST);
+    await expect(toast).toBeVisible();
+    await expect(toast).toHaveAttribute('role', 'alert');
+    await expect(toast).toHaveClass(/\bbg-warning\b/);
+    await expect(toast.locator('.toast-message')).toHaveText(WARNING);
+  }
+
+  function recordAdds(page: Page) {
+    const adds: Request[] = [];
+    page.on('request', request => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname === API_ENDPOINTS.ADD_EXERCISE) adds.push(request);
+    });
+    return adds;
+  }
+
+  /** Click Add with the displayed values, then read the one saved row from the server and from the table. */
+  async function addAndExpectSaved(page: Page, weight = 0) {
+    const added = motionResponse(page, API_ENDPOINTS.ADD_EXERCISE);
+    await addButton(page).click();
+    expect((await added).status()).toBe(200);
+    const saved = await planData(page.request);
+    expect(saved).toMatchObject([{ ...SAVED, weight }]);
+    await expect(planRow(page, saved[0].id).locator('[data-field="weight"]')).toHaveText(String(weight));
+  }
+
+  /** Answer the page's estimate requests with a failure or a given estimate, at once or after release(). */
+  async function answerEstimate(page: Page, reply: 'aborted' | 'HTTP 500' | object, hold = false) {
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    if (!hold) release();
+    let count = 0;
+    await page.route('**' + ESTIMATE + '**', async route => {
+      count += 1;
+      await held;
+      if (reply === 'aborted') await route.abort();
+      else if (reply === 'HTTP 500') await route.fulfill(INJECTED_500);
+      else await route.fulfill({ json: { ok: true, status: 'success', data: reply } });
+    });
+    return { release, count: () => count };
+  }
+
+  /** Clear the plan through its dialog and return the reply. */
+  async function confirmClearPlan(page: Page) {
+    const modal = page.locator('#clearPlanModal');
+    // Bootstrap ignores hide() until the dialog's opening transition has ended.
+    await modal.evaluate(element => {
+      element.addEventListener('shown.bs.modal', () => element.setAttribute('data-test-shown', 'true'), { once: true });
+    });
+    await moreButton(page).click();
+    await page.getByRole('menuitem', { name: 'Clear Plan' }).click();
+    await expect(modal).toHaveAttribute('data-test-shown', 'true');
+    const cleared = motionResponse(page, '/clear_workout_plan');
+    await modal.locator('#confirmClearPlanBtn').click();
+    const response = await cleared;
+    await expect(modal).toBeHidden();
+    return response;
+  }
+
+  async function expectClearedSelection(page: Page) {
+    await expect(exercise(page)).toHaveValue('');
+    await expect(page.locator('#exercise_button .wpdd-button-text')).toHaveText('Select Exercise');
+    await expect(exercise(page).locator('option[value=""]')).toHaveCount(1);
+    await expect(page.locator('#routine')).toHaveValue(ROUTINE_A);
+    await expect(page.locator('#routine-day')).toHaveValue('Workout A');
+    await expectControls(page, GENERIC);
+    await expectAddedLoadHint(page, false);
+    expect(await storedControls(page), 'the stored controls record is absent').toBeNull();
+  }
+
+  async function expectAddAsksForExercise(page: Page, adds: Request[]) {
+    await addButton(page).click();
+    await expectToast(page, 'Please select: Exercise');
+    expect(adds, 'an Add without an exercise sends nothing').toHaveLength(0);
+    expect(await planData(page.request)).toEqual([]);
+  }
+
+  async function withImperialUnits(page: Page, check: () => Promise<void>) {
+    const units = (await (await page.request.get(UNITS)).json()).data.measurement_system;
+    try {
+      await planPost(page.request, UNITS, { measurement_system: 'imperial' });
+      await openPlan(page);
+      await expect(page.locator('label[for="weight"] [data-entry-unit]')).toHaveText('lb');
+      await check();
+    } finally {
+      await planPost(page.request, UNITS, { measurement_system: units });
+    }
+  }
+
+  test.beforeEach(async ({ page }) => {
+    await resetWorkoutPlan(page);
+    await openPlan(page);
+  });
+
+  test.afterEach(async ({ page }) => {
+    await resetWorkoutPlan(page);
+  });
+
+  test('an empty profile suggests 0 with the added-load hint, and Add saves 0', async ({ page }) => {
+    await select(page, PUSH_UP);
+    await expectControls(page, NO_ADDED_LOAD);
+    await expectAddedLoadHint(page, true);
+    await addAndExpectSaved(page);
+  });
+
+  test('switching Barbell, Bodyweight, Barbell shows 25, 0, 25 and the hint only for Bodyweight', async ({ page }) => {
+    for (const [name, values, hint] of [
+      [SQUAT, GENERIC, false], [PUSH_UP, NO_ADDED_LOAD, true], [SQUAT, GENERIC, false],
+    ] as const) {
+      await select(page, name);
+      await expectControls(page, values);
+      await expectAddedLoadHint(page, hint);
+    }
+  });
+
+  test('a default reply for an exercise the server could not read shows 0 and the warning', async ({ page }) => {
+    const estimate = await answerEstimate(page, UNREAD_EXERCISE);
+    await select(page, PUSH_UP);
+    await expectEstimateWarning(page);
+    expect(estimate.count()).toBe(1);
+    await expectControls(page, NO_ADDED_LOAD);
+    await expectAddedLoadHint(page, true);
+  });
+
+  test('a weight typed after the selection is saved', async ({ page }) => {
+    await select(page, PUSH_UP);
+    await expect(page.locator('#weight')).toHaveValue('0');
+    await page.fill('#weight', '12');
+    await addAndExpectSaved(page, 12);
+  });
+
+  test('Clear Plan clears the exercise and keeps the routine, and selecting it again shows 0', async ({ page }) => {
+    await addPlanRow(page.request, ROUTINE_A, SQUAT);
+    const adds = recordAdds(page);
+    await select(page, PUSH_UP);
+    await expectControls(page, NO_ADDED_LOAD);
+    expect((await confirmClearPlan(page)).ok()).toBe(true);
+    await expectClearedSelection(page);
+    await expectAddAsksForExercise(page, adds);
+    await select(page, PUSH_UP);
+    await expectControls(page, NO_ADDED_LOAD);
+    await expectAddedLoadHint(page, true);
+    await addAndExpectSaved(page);
+  });
+
+  test('Clear Plan clears the exercise before the first list rebuild adds an empty option', async ({ page }) => {
+    const catalog = await holdRequest(page, '**/get_all_exercises', 'GET');
+    try {
+      await loadPlan(page);
+      await selectMotionRoutine(page);
+      const adds = recordAdds(page);
+      await expect(exercise(page).locator('option[value=""]'), 'precondition: the server-rendered list').toHaveCount(0);
+      await select(page, PUSH_UP);
+      await expect(page.locator('#weight')).toHaveValue('0');
+      expect((await confirmClearPlan(page)).ok()).toBe(true);
+      expect(catalog.count(), 'the list rebuild is still waiting').toBeGreaterThan(0);
+      await expectClearedSelection(page);
+      await expectAddAsksForExercise(page, adds);
+    } finally {
+      catalog.release();
+    }
+  });
+
+  test('Clear Filters and a reload keep a displayed weight of 0', async ({ page }) => {
+    await select(page, PUSH_UP);
+    await expectControls(page, NO_ADDED_LOAD);
+    await page.locator(SELECTORS.CLEAR_FILTERS_BTN).click();
+    await expectToast(page, 'Filters cleared successfully');
+    await expect(exercise(page)).toHaveValue('');
+    await expectControls(page, NO_ADDED_LOAD);
+    await expectAddedLoadHint(page, false);
+    await loadPlan(page, true);
+    await waitForWorkoutPlanReady(page);
+    await expectControls(page, NO_ADDED_LOAD);
+  });
+
+  test('importing the saved row into Workout Log keeps a planned weight of 0', async ({ page }) => {
+    await planPost(page.request, '/clear_workout_log');
+    try {
+      await select(page, PUSH_UP);
+      await expect(page.locator('#weight')).toHaveValue('0');
+      await addAndExpectSaved(page);
+      await page.goto(ROUTES.WORKOUT_LOG);
+      await waitForPageReady(page);
+      const imported = motionResponse(page, '/export_to_workout_log');
+      // The page reloads itself after a successful import.
+      const reloaded = page.waitForEvent('load');
+      await page.locator('#import-from-plan-btn').click();
+      expect((await imported).status()).toBe(200);
+      await reloaded;
+      const row = page.locator('.workout-log-table tr[data-log-id]');
+      await expect(row).toHaveCount(1);
+      await expect(row.locator('.exercise-name')).toHaveText(PUSH_UP);
+      await expect(row.locator('.log-plan-value[data-field="planned_weight"]')).toHaveText(/^0(?:\.0)?$/);
+      const { data: logs } = await (await page.request.get('/get_workout_logs')).json();
+      expect(logs).toMatchObject([{ exercise: PUSH_UP, routine: ROUTINE_A, planned_weight: 0 }]);
+    } finally {
+      await planPost(page.request, '/clear_workout_log');
+    }
+  });
+
+  test('imperial units show 0 lb for Bodyweight and the converted default for Barbell', async ({ page }) => {
+    await withImperialUnits(page, async () => {
+      await select(page, SQUAT);
+      const pounds = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2, useGrouping: false }).format(25 / 0.45359237);
+      await expectControls(page, { ...GENERIC, weight: pounds });
+      await expectAddedLoadHint(page, false);
+      await select(page, PUSH_UP);
+      await expectControls(page, NO_ADDED_LOAD);
+      await expectAddedLoadHint(page, true);
+      await addAndExpectSaved(page);
+    });
+  });
+
+  test.describe('when the estimate request fails', () => {
+    test.use({
+      consoleAllowlist: { expected: [
+        {
+          match: 'Failed to load resource: the server responded with a status of 500 (Internal Server Error)',
+          reason: 'Chromium reports the injected estimate failure',
+        },
+        {
+          match: 'Failed to load resource: net::ERR_FAILED',
+          reason: 'Chromium reports the aborted estimate request',
+        },
+        {
+          match: /^\[req_[0-9a-z_]+\] API Error: \{url: \/api\/user_profile\/estimate\?exercise=(?:Incline%20Push%20Up|Barbell%20Squat), method: GET, status: 500, error: Object\}$/,
+          reason: 'fetch-wrapper.js reports the injected 500 on the estimate request',
+        },
+        {
+          match: /^\[req_[0-9a-z_]+\] API Error \(final\): \{url: \/api\/user_profile\/estimate\?exercise=(?:Incline%20Push%20Up|Barbell%20Squat), method: GET, error: Object\}$/,
+          reason: 'fetch-wrapper.js reports the final failure of the estimate request, which has no retry',
+        },
+      ] },
+    });
+
+    for (const failure of ['aborted', 'HTTP 500'] as const) {
+      test(`Bodyweight shows 0 and a warning, and Add saves 0 (${failure})`, async ({ page }) => {
+        await answerEstimate(page, failure);
+        await select(page, PUSH_UP);
+        await expectEstimateWarning(page);
+        await expectControls(page, NO_ADDED_LOAD);
+        await expectAddedLoadHint(page, true);
+        await expect(addButton(page)).toBeEnabled();
+        await addAndExpectSaved(page);
+      });
+
+      test(`Barbell shows the generic 25 and the warning (${failure})`, async ({ page }) => {
+        await answerEstimate(page, failure);
+        await select(page, SQUAT);
+        await expectEstimateWarning(page);
+        await expectControls(page, GENERIC);
+        await expectAddedLoadHint(page, false);
+        await expect(addButton(page)).toBeEnabled();
+      });
+    }
+
+    test('a waiting Add saves nothing and keeps its own message, then the next click saves 0', async ({ page }) => {
+      const adds = recordAdds(page);
+      await page.locator('#toast-body').evaluate(body => {
+        const shown: string[] = [];
+        Object.assign(window, { shownToasts: shown });
+        new MutationObserver(() => shown.push(body.querySelector('.toast-message')?.textContent ?? ''))
+          .observe(body, { childList: true, subtree: true });
+      });
+      const estimate = await answerEstimate(page, 'HTTP 500', true);
+      await exercise(page).selectOption(PUSH_UP);
+      await expect.poll(estimate.count).toBe(1);
+      await addButton(page).click();
+      await expect(addButton(page)).toHaveAttribute('aria-busy', 'true');
+      estimate.release();
+      const notAdded = `Suggested values for ${PUSH_UP} could not be loaded, so it was not added.`;
+      await expectToast(page, notAdded);
+      await expect(addButton(page)).toBeEnabled();
+      await expectControls(page, NO_ADDED_LOAD);
+      expect(adds, 'the waiting Add is not sent').toHaveLength(0);
+      expect(await planData(page.request)).toEqual([]);
+      await addAndExpectSaved(page);
+      expect(adds).toHaveLength(1);
+      const shown = await page.evaluate(() => (window as unknown as { shownToasts: string[] }).shownToasts);
+      expect(shown[0], 'the recorder saw the first message').toContain(notAdded);
+      expect(shown, 'the message of the waiting Add is the only alert about the failure').not.toContain(WARNING);
+    });
+
+    test('a weight typed before the failure is kept', async ({ page }) => {
+      const estimate = await answerEstimate(page, 'HTTP 500', true);
+      await exercise(page).selectOption(PUSH_UP);
+      await expect.poll(estimate.count).toBe(1);
+      await page.fill('#weight', '12');
+      estimate.release();
+      await expectEstimateWarning(page);
+      await waitForWorkoutPlanReady(page);
+      await expectControls(page, { ...GENERIC, weight: '12' });
+      await addAndExpectSaved(page, 12);
+    });
+
+    test('imperial units show 0 lb, and Add saves 0', async ({ page }) => {
+      await withImperialUnits(page, async () => {
+        await answerEstimate(page, 'HTTP 500');
+        await select(page, PUSH_UP);
+        await expectEstimateWarning(page);
+        await expectControls(page, NO_ADDED_LOAD);
+        await expectAddedLoadHint(page, true);
+        await addAndExpectSaved(page);
+      });
+    });
+  });
+
+  test.describe('when Clear Plan fails', () => {
+    test.use({
+      consoleAllowlist: { expected: [
+        {
+          match: 'Failed to load resource: the server responded with a status of 500 (Internal Server Error)',
+          reason: 'Chromium reports the injected Clear Plan failure',
+        },
+        {
+          match: /^\[req_[0-9a-z_]+\] API Error: \{url: \/clear_workout_plan, method: POST, status: 500, error: Object\}$/,
+          reason: 'fetch-wrapper.js reports the injected 500 on the Clear Plan request',
+        },
+        {
+          match: /^\[req_[0-9a-z_]+\] API Error \(final\): \{url: \/clear_workout_plan, method: POST, error: Object\}$/,
+          reason: 'fetch-wrapper.js reports the final failure of the Clear Plan request',
+        },
+        {
+          match: /^Error clearing workout plan: \{code: INTERNAL_ERROR, message: Injected failure, requestId: req_[0-9a-z_]+\}$/,
+          reason: 'exercises.js reports the failed Clear Plan',
+        },
+      ] },
+    });
+
+    test('the exercise, the six values and the hint stay as they were', async ({ page }) => {
+      const typed = { weight: '12.5', sets: '5', min_rep: '9', max_rep_range: '11', rir: '2', rpe: '8' };
+      await select(page, PUSH_UP);
+      await expect(page.locator('#weight')).toHaveValue('0');
+      for (const [id, value] of Object.entries(typed)) await page.fill('#' + id, value);
+      const record = await storedControls(page);
+      expect(record).not.toBeNull();
+      await page.route('**/clear_workout_plan', route => route.fulfill(INJECTED_500));
+      expect((await confirmClearPlan(page)).status()).toBe(500);
+      await expectToast(page, 'Unable to clear workout plan: Injected failure');
+      await expect(exercise(page)).toHaveValue(PUSH_UP);
+      await expect(page.locator('#routine')).toHaveValue(ROUTINE_A);
+      await expectControls(page, typed);
+      await expectAddedLoadHint(page, true);
+      expect(await storedControls(page)).toBe(record);
+    });
+  });
+});
+
 test('Clear Plan in another tab removes the open editor without saving its draft (#1100)', async ({ page, context }) => {
   await resetWorkoutPlan(page);
   await addPlanRow(page.request, ROUTINE_A, SQUAT);

@@ -27,6 +27,8 @@ from utils._profile_estimator.constants import (
     TOTAL_LOAD_HINT_KEYS,
     Tier,
     _match_direct_lift_key,
+    default_rule_for,
+    default_weight_for,
 )
 
 # Issue #978 — a keyword match to this total-load key on other equipment is
@@ -41,12 +43,15 @@ _VARIANT_EQUIPMENT_DISPLAY = {
 }
 
 
-def _default(reason: str, *, is_dumbbell: bool = False) -> dict[str, Any]:
+def _default(
+    reason: str, *, is_dumbbell: bool = False, equipment: Optional[str] = None
+) -> dict[str, Any]:
     return {
         **DEFAULT_ESTIMATE,
+        "weight": default_weight_for(equipment),
         "reason": reason,
         "is_dumbbell": is_dumbbell,
-        "trace": _build_default_trace(reason),
+        "trace": _build_default_trace(reason, equipment),
     }
 
 
@@ -91,7 +96,22 @@ def _format_rounding_label(
     return "default (1.0 kg increments)"
 
 
-def _build_default_trace(reason: str) -> dict[str, Any]:
+def _build_default_trace(reason: str, equipment: Optional[str] = None) -> dict[str, Any]:
+    trace = _default_trace_for_reason(reason)
+    rule = default_rule_for(equipment)
+    if rule is not None:
+        trace["steps"].append(
+            {
+                "label": "Working weight",
+                "value": rule["weight"],
+                "unit": "kg",
+                "detail": "Bodyweight movement — no added load.",
+            }
+        )
+    return trace
+
+
+def _default_trace_for_reason(reason: str) -> dict[str, Any]:
     if reason == "default_excluded":
         return {
             "source": "default",

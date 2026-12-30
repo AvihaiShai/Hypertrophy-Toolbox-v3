@@ -7,6 +7,7 @@ superset handling, and plan generation with focus on:
 - Validation (invalid IDs, missing fields)
 - Error responses (404, 400, 500)
 """
+import json
 import logging
 import re
 import sqlite3
@@ -42,6 +43,81 @@ class TestWorkoutPlanPage:
         """Page must render."""
         resp = client.get("/workout_plan")
         assert resp.status_code == 200
+
+    @staticmethod
+    def _default_weights(client):
+        """The page's HTML and the parsed lookup of exceptional default weights (#1076)."""
+        response = client.get("/workout_plan")
+        assert response.status_code == 200
+        html = response.get_data(as_text=True)
+        # Ends at the first closing tag, as a browser would read it.
+        blocks = re.findall(
+            r'<script type="application/json" id="exercise-default-weights">(.*?)</script>', html, re.DOTALL,
+        )
+        assert len(blocks) == 1
+        assert html.count('id="exercise-default-weights"') == 1
+        return html, json.loads(blocks[0])
+
+    def test_page_embeds_default_weights_of_bodyweight_exercises_only(self, client, clean_db, exercise_factory):
+        exercise_factory("Incline Push Up", equipment="Bodyweight")
+        exercise_factory("Barbell Squat", equipment="Barbell")
+        exercise_factory("TRX Row", equipment="Trx")
+
+        _, lookup = self._default_weights(client)
+
+        assert lookup == {"Incline Push Up": {"weight": 0.0, "hint": "added_load"}}
+
+    def test_default_weights_block_is_an_empty_object_without_bodyweight_exercises(
+        self, client, clean_db, exercise_factory,
+    ):
+        exercise_factory("Barbell Squat", equipment="Barbell")
+
+        _, lookup = self._default_weights(client)
+
+        assert lookup == {}
+
+    def test_default_weights_block_keeps_unusual_names_and_cannot_be_closed_by_one(
+        self, client, clean_db, exercise_factory,
+    ):
+        exercise_factory("constructor", equipment="Bodyweight")
+        plain_html, plain = self._default_weights(client)
+        assert set(plain) == {"constructor"}
+
+        hostile = """</script><script>alert("x")</script> & 'q'"""
+        exercise_factory(hostile, equipment="Bodyweight")
+        html, lookup = self._default_weights(client)
+
+        assert set(lookup) == {"constructor", hostile}
+        assert lookup[hostile] == {"weight": 0.0, "hint": "added_load"}
+        for tag in ("<script", "</script>"):
+            assert html.count(tag) == plain_html.count(tag), "the name adds no script element to the page"
+
+    def test_page_renders_without_default_weights_when_the_lookup_cannot_be_read(
+        self, client, clean_db, exercise_factory, monkeypatch,
+    ):
+        exercise_factory("Incline Push Up", equipment="Bodyweight")
+
+        def unavailable(*_args, **_kwargs):
+            raise sqlite3.OperationalError("injected lookup failure")
+
+        monkeypatch.setattr("utils.profile_estimator.DatabaseHandler", unavailable)
+
+        html, lookup = self._default_weights(client)
+
+        assert lookup == {}
+        assert '<option value="Incline Push Up">' in html
+
+    def test_added_load_hint_starts_hidden_and_undescribed(self, client, clean_db):
+        """A hidden aria-describedby target is still announced, so the page adds the reference itself."""
+        html, _ = self._default_weights(client)
+
+        label = re.search(r'<label for="weight".*?</label>', html, re.DOTALL)
+        assert label
+        hint = re.search(r'<small id="weight-load-hint"[^>]*>(.*?)</small>', label.group(), re.DOTALL)
+        assert hint and hint.group(1).strip() == "(added load)"
+        assert re.search(r"\shidden[\s>]", hint.group())
+        weight = re.search(r'<input [^>]*id="weight"[^>]*>', html)
+        assert weight and "aria-describedby" not in weight.group()
 
 
 class TestAddExercise:

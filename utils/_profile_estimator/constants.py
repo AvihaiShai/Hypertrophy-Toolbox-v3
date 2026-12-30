@@ -13,11 +13,12 @@ function-local lazy imports in the orchestration core, which stay in the facade.
 """
 from __future__ import annotations
 
-from typing import Literal, Optional
+from typing import Any, Literal, Optional
 
 from utils.lift_matching import DIRECT_LIFT_MATCHERS  # noqa: F401
 from utils.lift_matching import EQUIPMENT_EXACT_NAMES
 from utils.lift_matching import match_direct_lift_key as match_direct_lift_key  # noqa: F401
+from utils.normalization import normalize_equipment
 
 Tier = Literal["complex", "accessory", "isolated", "excluded"]
 
@@ -343,6 +344,23 @@ DEFAULT_ESTIMATE = {
     "rpe": 7.0,
     "source": "default",
 }
+
+# Default added weight by normalized equipment when no better estimate exists
+# (#1076). Equipment without an entry keeps DEFAULT_ESTIMATE["weight"].
+EQUIPMENT_DEFAULT_RULES: dict[str, dict[str, Any]] = {
+    "Bodyweight": {"weight": 0.0, "hint": "added_load"},
+}
+
+
+def default_rule_for(equipment: Optional[str]) -> Optional[dict[str, Any]]:
+    return EQUIPMENT_DEFAULT_RULES.get(normalize_equipment(equipment) or "")
+
+
+def default_weight_for(equipment: Optional[str]) -> float:
+    rule = default_rule_for(equipment)
+    # A rule weight of 0.0 is falsy, so test for the rule itself.
+    return float(DEFAULT_ESTIMATE["weight"] if rule is None else rule["weight"])
+
 
 CROSS_FALLBACK_FACTOR = 0.6
 PROFILE_DEFAULT_SETS = 3

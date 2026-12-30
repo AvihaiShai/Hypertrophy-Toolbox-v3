@@ -223,8 +223,9 @@
         </form>
         <div class="plan-prescription-grid" role="group" aria-label="Exercise parameters">
             <div class="plan-form-field">
-                <label for="weight" class="form-label">Weight (<span data-entry-unit>kg</span>)<small id="weight-hand-hint" class="weight-hand-hint" hidden title="Per hand — one dumbbell"> (per hand)</small></label>
-                <input type="number" id="weight" autocomplete="off" data-measurement="weight" name="weight" class="ui-field-input" min="0" step="any" value="25" aria-label="Weight in kilograms" aria-describedby="weight-hand-hint">
+                <label for="weight" class="form-label">Weight (<span data-entry-unit>kg</span>)<small id="weight-hand-hint" class="weight-hand-hint" hidden title="Per hand — one dumbbell"> (per hand)</small><small id="weight-load-hint" class="weight-hand-hint" hidden title="Added load — weight on top of bodyweight"> (added load)</small></label>
+                {# The page script lists a hint in aria-describedby only while it is shown: a hidden target is still announced. #}
+                <input type="number" id="weight" autocomplete="off" data-measurement="weight" name="weight" class="ui-field-input" min="0" step="any" value="25" aria-label="Weight in kilograms">
             </div>
             <div class="plan-form-field">
                 <label for="sets" class="form-label">Sets</label>
@@ -520,6 +521,8 @@
 <script src="{{ url_for('static', filename='vendor/sortable/Sortable.min.js') }}?v={{ app_version }}"></script>
 <script src="{{ url_for('static', filename='js/modules/muscle-selector.js') }}?v={{ app_version }}"></script>
 
+{# #1076: default weights that differ from the generic 25 kg, keyed by exercise name. #}
+<script type="application/json" id="exercise-default-weights">{{ default_weights | tojson }}</script>
 <script type="module" src="{{ url_for('static', filename='js/modules/workout-plan-page.js') }}?v={{ app_version }}"></script>
 
 <!-- Clear Plan Confirmation Modal -->

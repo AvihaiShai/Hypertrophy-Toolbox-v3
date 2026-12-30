@@ -2,7 +2,7 @@ import { showToast } from './toast.js';
 import { isGenerationError } from './page-generation.js';
 import { fetchWorkoutPlan, resetWorkoutControlsToDefaults } from './workout-plan.js';
 import { endWaitingAdd } from './workout-plan-add-exercise.js';
-import { notifyVolumeAffectingPlanChange, reportPlanRowGone } from './workout-plan-events.js';
+import { holdAddWarning, notifyVolumeAffectingPlanChange, reportPlanRowGone } from './workout-plan-events.js';
 import { postPlanEdit } from './plan-membership.js';
 
 // Track exercises being deleted to prevent double-delete
@@ -67,15 +67,18 @@ export async function clearWorkoutPlan() {
             useDefaultHeaders: false
         });
         showToast(addNote + (result.message || 'Workout plan cleared successfully!'));
+        if (addNote) holdAddWarning();
         fetchWorkoutPlan(); // Refresh the table to show empty state
         notifyVolumeAffectingPlanChange('clear-workout-plan');
         // KI-005 criterion 4: Clear Plan resets the six Workout Controls to
         // the pinned template defaults (under suppression) and removes the
-        // stored record LAST, leaving the key absent (OWNER-1.4).
+        // stored record LAST, leaving the key absent (OWNER-1.4). It also
+        // clears the exercise selection (#1076).
         resetWorkoutControlsToDefaults();
     } catch (error) {
         if (isGenerationError(error)) return;
         console.error('Error clearing workout plan:', error);
         showToast(`${addNote}Unable to clear workout plan: ${error.message}`, true);
+        if (addNote) holdAddWarning();
     }
 }
