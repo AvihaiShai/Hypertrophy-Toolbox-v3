@@ -2,12 +2,19 @@
 
 All notable changes to Hypertrophy Toolbox v3.
 
+## Unreleased - 2026-12-30
+
+### Exercise labels
+
+- [#1072](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/1072) standardizes muscle, equipment, force, mechanic, utility and difficulty labels on new installations. The API and Excel use the preferred names. The 41 stretches now appear under Force Hold, and novice exercises are listed as Beginner. Calculations and Routine Review credits stay the same.
+- Existing databases keep their labels and muscle associations. The app continues to read both spellings.
+
 ## Unreleased - 2026-12-29
 
 ### Exercise catalog
 
 - [#1083](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/1083) repairs 18 exercises on new installations. Corrected muscle assignments can change summaries, volume progress and fatigue. Equipment and difficulty affect exercise selection, and profile-based starting weights can change. Hip Abductors and TFL disappear from the exercise filter when no exercise matches.
-- Existing installations with a recognized predecessor normally receive only the 11 corrected movement subpatterns. Other repairs await #1072 PR 2. Plans and logs stay intact. Routine Review preserves the reviewed credits whether the catalog refresh runs or is skipped.
+- Existing installations with a recognized predecessor normally receive only the 11 corrected movement subpatterns. The remaining 59 values stay as stored. Plans and logs stay intact. Routine Review preserves the reviewed credits whether the catalog refresh runs or is skipped.
 
 ## Unreleased - 2026-12-07
 

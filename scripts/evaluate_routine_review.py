@@ -734,12 +734,15 @@ def _catalog_repairs() -> dict[str, Any]:
 def historical_rows(
     rows: Mapping[str, Mapping[str, Any]], *, upgraded: bool = False,
 ) -> dict[str, dict[str, Any]]:
-    """Rebuild the nine reviewed rows before #1083, optionally with the subpattern refresh."""
-    repairs = _catalog_repairs()
-    result = {name: dict(row) for name, row in rows.items()}
-    for name in (*STAPLES, "Barbell Curl"):
-        for column, change in repairs[name]["columns"].items():
+    """Undo #1072 first, then #1083. The upgraded variant retains the 11 refreshed subpatterns."""
+    from scripts.catalog_labels_1072 import reference_before_labels
+
+    result = reference_before_labels(rows)
+    for name, repair in _catalog_repairs().items():
+        for column, change in repair["columns"].items():
             if column in result[name] and not (upgraded and column == "movement_subpattern"):
+                if result[name][column] != change["new"]:
+                    raise ValueError(f"Unexpected #1083 value for {name}, {column}")
                 result[name][column] = change["old"]
     return result
 

@@ -273,7 +273,7 @@ compared one for one.
 **Server-side filter expansion.** `POST /filter_exercises` accepts either naming and expands it in
 `utils/filter_predicates.py`. Each selected field must match. Within a field any member of the
 chosen group qualifies. Glutes finds Gluteus Maximus and excludes hip adduction. Adductors
-finds Hip-Adductors and includes Inner Thigh in the isolated filter. Hip Abductors finds TFL there.
+finds Hip-Adductors and includes Inner Thigh in the isolated filter. Hip Abductors finds TFL there when present. The repaired seed has no TFL association.
 Neck and Rotator Cuff have their own groups. Middle Traps displays as Middle Trapezius in
 Scientific mode. Lower Back includes Erectors, which is separately selectable as Erector Spinae.
 The shared vocabulary in `utils/exercise_labels.py` supplies these names and groups. Isolated
@@ -287,6 +287,19 @@ Equipment filters and the generator both recognize `kettlebell` as Kettlebells. 
 also accepts Medicine Ball and BOSU Ball alongside their underscored spellings. Reading the picker, calculating totals and restarting with the same seed leave
 both catalog tables untouched. Weekly and session summaries combine equivalent muscle names
 and retain each role’s weight. Volume progress and fatigue retain their own credit rules.
+
+**Catalog labels on new installations (#1072).** The Plan API, exercise details, swaps and
+superset links return the new stored spellings in the fields they already expose. Examples
+include Erector Spinae, readable muscle lists and Basic or Auxiliary. Equipment in exercise
+details, swaps and generator options uses Smith Machine, Medicine Ball, BOSU Ball and TRX.
+Excel keeps the selected muscle view. The 35 novice entries now say Beginner. Moving Hold
+from Mechanic to Force for 41 stretches brings the Force filter to 268 matches and leaves
+only Dumbbell Plank Pullthrough under Mechanic Hold. Training calculations stay the same.
+
+Existing databases keep their labels and muscle associations. Readers accept both spellings.
+The ordinary catalog refresh still updates only movement and media fields on existing rows.
+An older catalog that received the 11 movement subpatterns from #1083 retains the other 59 old
+values. Existing plans, logs, backups and exported files are untouched by the label change.
 
 **Force, Mechanic, Utility and Difficulty.** Each of these four filters offers every distinct
 value stored in the catalog, apart from blanks. Case and surrounding-whitespace variants of a

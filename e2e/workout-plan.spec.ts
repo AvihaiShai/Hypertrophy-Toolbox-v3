@@ -751,7 +751,7 @@ test.describe('Workout Plan Page', () => {
     await loadPlan(page, true);
     type Stored = PlanRow & { utility: string | null };
     const stored = (await planData(page.request) as Stored[]).find(record => record.exercise === 'Cable Pushdown')!;
-    expect(stored.utility).toBe('basic');
+    expect(stored.utility).toBe('Basic');
     const cell = planRow(page, stored.id).locator('td[data-label="Utility"]');
     await expect(cell).toHaveText('Basic');
 
@@ -3504,7 +3504,7 @@ type CatalogField = keyof RawMuscles | 'stabilizers' | 'synergists' | 'movement_
 type CatalogRow = PlanRow & Partial<Record<CatalogField, string | null>>;
 
 /**
- * Text the ungrouped columns rendered at 69a155ae (visual seed, 1440 px), per
+ * Expected text at 1440 px, including the #1083 Barbell Curl repair, per
  * column and mode. Each grouped line must show the same string, including "N/A"
  * for an empty value. `raw` is the catalog value behind each muscle column,
  * checked against the API so a catalog change fails as a precondition rather than
@@ -3539,17 +3539,17 @@ const UNGROUPED_TEXT: Record<string, {
   [CURL]: {
     raw: {
       primary_muscle_group: 'Biceps', secondary_muscle_group: '', tertiary_muscle_group: '',
-      advanced_isolated_muscles: '',
+      advanced_isolated_muscles: 'Biceps Brachii',
     },
-    simple: [['Primary Muscle', 'Biceps'], ['Secondary Muscle', 'N/A'], ['Isolated Muscles', 'N/A']],
+    simple: [['Primary Muscle', 'Biceps'], ['Secondary Muscle', 'N/A'], ['Isolated Muscles', 'Biceps']],
     advanced: [
-      ['Primary Muscle', 'Long / Short Head Bicep'],
+      ['Primary Muscle', 'Biceps Brachii'],
       ['Secondary Muscle', 'N/A'],
       ['Tertiary Muscle', 'N/A'],
-      ['Isolated Muscles', 'N/A'],
+      ['Isolated Muscles', 'Biceps Brachii'],
     ],
     movement: [['Movement Pattern', 'upper_isolation'], ['Movement Subpattern', 'bicep_curl']],
-    supporting: [['Stabilizers', 'N/A'], ['Synergists', 'N/A']],
+    supporting: [['Stabilizers', 'anterior deltoid'], ['Synergists', 'brachialis']],
   },
 };
 
@@ -3668,13 +3668,13 @@ function readRepsCell(row: Locator) {
 
 /**
  * The catalog's longest muscle, movement and supporting-muscle values, by the
- * exercise that carries each one and its length. Measured on 2026-12-07 from the
+ * exercise that carries each one and its length. Measured on 2026-12-30 from the
  * catalog in e2e/fixtures/database.visual.seed.db (the catalog both seeds serve).
  * The lengths are asserted from /get_workout_plan, so a catalog that loses one of
  * these values fails here instead of passing on shorter text.
  */
 const LONGEST_VALUES: [string, CatalogField, number][] = [
-  ['Medicine Ball Chest Press Slam', 'advanced_isolated_muscles', 105],
+  ['Medicine Ball Chest Press Slam', 'advanced_isolated_muscles', 106],
   ['Dumbbell Guillotine Incline Bench Press', 'synergists', 29],
   [BENCH, 'stabilizers', 25],
   ['Band Crunch', 'primary_muscle_group', 17],

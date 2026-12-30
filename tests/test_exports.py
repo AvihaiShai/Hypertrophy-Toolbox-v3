@@ -2044,3 +2044,34 @@ def test_progression_options_distinguish_identical_goals_in_workbook(client, cle
         }
     finally:
         workbook.close()
+
+
+@pytest.mark.parametrize("mode", ["simple", "advanced"])
+def test_seed_spelling_change_preserves_workbook_cells(
+    client, catalog_db_path, test_db_path, workout_plan_factory, workout_log_factory, mode,
+):
+    from tests.catalog_repairs import replay_labels
+    from tests.routine_review_support import copy_catalog_rows
+
+    name = "Smith Bent Knee Good-morning"
+    copy_catalog_rows(catalog_db_path, test_db_path, [name])
+    workout_log_factory(workout_plan_factory(name), exercise=name)
+
+    def cells():
+        book = _reporting_workbook(client, mode)
+        return {sheet: list(book[sheet].values) for sheet in book.sheetnames}
+
+    current = cells()
+    role = "Lower Back" if mode == "simple" else "Erector Spinae"
+    assert current["Workout Plan"][1][4:7] == (role, "Erector Spinae", "Basic")
+    with DatabaseHandler(catalog_db_path) as db, db.connection:
+        replay_labels(db.connection, reverse=True)
+        old = db.fetch_one("SELECT * FROM exercises WHERE exercise_name=?", (name,))
+    assert old["tertiary_muscle_group"] == "Erectors"
+    with DatabaseHandler() as db:
+        db.execute_query(
+            "UPDATE exercises SET tertiary_muscle_group=:tertiary_muscle_group, "
+            "advanced_isolated_muscles=:advanced_isolated_muscles, utility=:utility, equipment=:equipment, "
+            "force=:force, mechanic=:mechanic, difficulty=:difficulty WHERE exercise_name=:exercise_name", old,
+        )
+    assert cells() == current

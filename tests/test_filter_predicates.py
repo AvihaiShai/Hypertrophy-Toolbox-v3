@@ -30,7 +30,7 @@ def _matches(client, **filters):
     ("primary_muscle_group", "adductors", "Hip-Adductors"),
     ("primary_muscle_group", "neck", "Neck"),
     ("secondary_muscle_group", "rotator-cuff", "Rotator Cuff"),
-    ("tertiary_muscle_group", "erector-spinae", "Erectors"),
+    ("tertiary_muscle_group", "erector-spinae", "Erector Spinae"),
 ])
 def test_seed_role_filters_match_only_the_intended_exercises(
     client, catalog_db_path, monkeypatch, field, choice, stored,
@@ -43,7 +43,7 @@ def test_seed_role_filters_match_only_the_intended_exercises(
         )
     expected = [row["exercise_name"] for row in rows if row[field] == stored]
     assert expected
-    if stored == "Erectors":
+    if stored == "Erector Spinae":
         assert len(expected) == 73
     assert _matches(client, **{field: choice}) == expected
 

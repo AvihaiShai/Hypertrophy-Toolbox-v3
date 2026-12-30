@@ -11,8 +11,8 @@ from utils.schema_registry import OWNED_TABLES_DROP_ORDER
 
 CATALOG_TABLES = {"exercises", "exercise_isolated_muscles"}
 EXPECTED_CATALOGS = {
-    "exercises": (1897, "52626634f10f9e34"),
-    "exercise_isolated_muscles": (1597, "f7906a9de40398d8"),
+    "exercises": (1897, "a0f6f607c3431da6"),
+    "exercise_isolated_muscles": (1597, "d25e6543f2886467"),
 }
 
 
@@ -93,7 +93,7 @@ def test_barbell_coan_deadlift_classification():
         "Gluteus Maximus",
         "Quadriceps",
         "Lower Back",
-        "gluteus maximus",
+        "Gluteus Maximus",
         "hinge",
         "deadlift",
     )

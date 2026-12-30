@@ -7,7 +7,7 @@ Written by `scripts/evaluate_routine_review.py evaluate`; do not edit by hand.
 - Labels: labels_sha256 `db4ce68d58c7233be4f2aede6cf63a56b63d72fcba7b9055c54358257ab8a4a2`, frozen on #871.
 - mapping_version: `dcbec6e92bab` (the mappings this run reviewed with).
 - Blind mapping: commit `097ff04c7f3cc7ead4a4e28bcebbf9805c5beda8`, blind_mapping_version `7734a4e2f90c`.
-- Seed catalog: `data/catalog.seed.db`, sha256 `b47c812b3db52975fea0296220912e5c704d549cf9380f545ca53d1c8b3f693d`.
+- Seed catalog: `data/catalog.seed.db`, sha256 `9f68a3440f828d39da9158df045df194ab5ab1ddca7a630761dbd2ffb9b10060`.
 - Generated plans: environment {gym, home} x training days {1-5} x experience {novice, intermediate, advanced} x goal {hypertrophy, strength, general}, each with random.seed(s) for s in {0, 1, 2}: 270 plans.
 
 ## First run
