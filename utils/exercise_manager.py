@@ -72,53 +72,55 @@ class ExerciseManager:
         duplicate_check_query = (
             "SELECT COUNT(*) AS count FROM user_selection WHERE routine = ? AND exercise = ?"
         )
-        max_order_query = "SELECT COALESCE(MAX(exercise_order), 0) AS max_order FROM user_selection"
+        # Two requests can both pass the check above before either one writes (#1093).
+        # So each insert repeats the check inside its own statement, which SQLite runs
+        # as one step. The ordered insert reads the next order number there too.
+        unless_already_in_routine = (
+            "WHERE NOT EXISTS (SELECT 1 FROM user_selection WHERE routine = ? AND exercise = ?)"
+        )
+        # Places the new row at the bottom.
         insert_query_with_order = (
             "INSERT INTO user_selection "
             "(routine, exercise, sets, min_rep_range, max_rep_range, rir, weight, rpe, exercise_order) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            "SELECT ?, ?, ?, ?, ?, ?, ?, ?, "
+            "(SELECT COALESCE(MAX(exercise_order), 0) + 1 FROM user_selection) "
+            + unless_already_in_routine
         )
+        # Backward-compatible insert for legacy schemas.
         insert_query_without_order = (
             "INSERT INTO user_selection "
             "(routine, exercise, sets, min_rep_range, max_rep_range, rir, weight, rpe) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+            "SELECT ?, ?, ?, ?, ?, ?, ?, ? "
+            + unless_already_in_routine
         )
+        duplicate_message = "Exercise already exists in this routine."
 
         try:
             with DatabaseHandler() as db:
+                # Refuses an ordinary duplicate without waiting for the write lock.
                 duplicate = db.fetch_one(duplicate_check_query, (routine, exercise))
                 if duplicate and duplicate.get("count", 0) > 0:
                     logger.info("Duplicate exercise rejected for exercise=%s", exercise)
-                    return "Exercise already exists in this routine."
+                    return duplicate_message
 
                 columns = db.fetch_all("PRAGMA table_info(user_selection)")
                 has_exercise_order = any(row.get("name") == "exercise_order" for row in columns)
 
+                added = db.execute_query(
+                    insert_query_with_order if has_exercise_order else insert_query_without_order,
+                    (
+                        routine, exercise, parsed_sets, parsed_min_reps, parsed_max_reps, rir, weight, rpe,
+                        routine, exercise,
+                    ),
+                    commit=False,
+                )
+                if added != 1:
+                    # An overlapping request stored this exercise after the check above.
+                    logger.info("Duplicate exercise rejected for exercise=%s", exercise)
+                    return duplicate_message
                 if has_exercise_order:
-                    # Place new rows at the bottom when exercise_order exists.
-                    # fetch_one is Optional, but COALESCE(MAX(...)) without a
-                    # GROUP BY always returns a row. Same guard as
-                    # utils/schema_registry.py:80 over the identical query.
-                    max_order_result = db.fetch_one(max_order_query)
-                    max_order = (max_order_result.get("max_order", 0) or 0) if max_order_result else 0
-                    next_order = max_order + 1
-                    db.execute_query(
-                        insert_query_with_order,
-                        (routine, exercise, parsed_sets, parsed_min_reps, parsed_max_reps, rir, weight, rpe, next_order),
-                        commit=False,
-                    )
-                    logger.debug(
-                        "Inserted exercise '%s' with order %d",
-                        exercise,
-                        next_order,
-                    )
+                    logger.debug("Inserted exercise '%s'", exercise)
                 else:
-                    # Backward-compatible insert for legacy schemas.
-                    db.execute_query(
-                        insert_query_without_order,
-                        (routine, exercise, parsed_sets, parsed_min_reps, parsed_max_reps, rir, weight, rpe),
-                        commit=False,
-                    )
                     logger.warning(
                         "Inserted exercise '%s' without exercise_order (legacy schema detected)",
                         exercise,

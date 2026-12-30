@@ -2383,6 +2383,121 @@ def _before_statement(monkeypatch, statement, action):
     return pending
 
 
+class TestOverlappingAddExercise:
+    """Two Add Exercise requests that both finish reading before either one writes (#1093)."""
+
+    DUPLICATE_MESSAGE = "Exercise already exists in this routine."
+    ADD = {
+        "routine": "Push", "exercise": "Bench Press", "sets": 3,
+        "min_rep_range": 8, "max_rep_range": 12, "rir": 2, "rpe": 8, "weight": 80,
+    }
+    ADD_WITHOUT_EFFORT = {key: value for key, value in ADD.items() if key not in ("rir", "rpe")}
+
+    @pytest.fixture
+    def overlap(self, app, client, monkeypatch):
+        """Post ``first``. When it reaches its insert, post ``second`` and wait for that reply.
+
+        The second request runs in its own thread, because a request inside a request
+        would replace the first one's write guard. The first continues only after the
+        second has answered, so the order is the same on any machine.
+        """
+        def run(first, second):
+            other = pinned_client(app)
+            reply: Future[TestResponse] = Future()
+
+            def send() -> None:
+                try:
+                    reply.set_result(other.post("/add_exercise", json=second))
+                except BaseException as exc:
+                    reply.set_exception(exc)
+
+            def send_and_wait() -> None:
+                thread = Thread(target=send, daemon=True)
+                thread.start()
+                thread.join(30)
+                assert not thread.is_alive(), "The overlapping request did not finish"
+
+            waiting = _before_statement(monkeypatch, "INSERT INTO user_selection", send_and_wait)
+            response = client.post("/add_exercise", json=first)
+            assert not waiting, "The first request never reached its insert"
+            return response, reply.result(timeout=0)
+
+        return run
+
+    @pytest.mark.parametrize("legacy", [False, True], ids=["ordered", "legacy"])
+    @pytest.mark.parametrize(
+        ("first", "second"),
+        [
+            (ADD, {**ADD, "sets": 4}),
+            (ADD, ADD),
+            (ADD_WITHOUT_EFFORT, ADD_WITHOUT_EFFORT),
+        ],
+        ids=["other sets", "identical numbers", "no rir or rpe"],
+    )
+    def test_the_same_exercise_is_stored_once(
+        self, overlap, clean_db, exercise_factory, first, second, legacy,
+    ):
+        exercise_factory("Bench Press")
+        if legacy:
+            clean_db.execute_query("ALTER TABLE user_selection DROP COLUMN exercise_order")
+
+        first_reply, second_reply = overlap(first, second)
+
+        # The second request was saved first, so the first one is the duplicate.
+        assert second_reply.status_code == 200, second_reply.text
+        assert first_reply.status_code == 400, first_reply.text
+        error = first_reply.get_json()
+        assert error["ok"] is False
+        assert error["error"]["code"] == "VALIDATION_ERROR"
+        assert error["error"]["message"] == error["message"] == self.DUPLICATE_MESSAGE
+        assert not {"id", "peer_ids"}.intersection(error.get("data") or {})
+        assert clean_db.fetch_all("SELECT id, sets FROM user_selection") == [
+            {"id": second_reply.get_json()["data"]["id"], "sets": second["sets"]},
+        ]
+
+    def test_different_exercises_are_both_stored_with_their_own_order(
+        self, overlap, clean_db, exercise_factory,
+    ):
+        exercise_factory("Bench Press")
+        exercise_factory("Dips")
+
+        first_reply, second_reply = overlap(self.ADD, {**self.ADD, "exercise": "Dips"})
+
+        assert second_reply.status_code == 200, second_reply.text
+        assert first_reply.status_code == 200, first_reply.text
+        first_data, second_data = first_reply.get_json()["data"], second_reply.get_json()["data"]
+        assert second_data["peer_ids"] == []
+        assert first_data["peer_ids"] == [second_data["id"]]
+        assert clean_db.fetch_all(
+            "SELECT id, exercise, exercise_order FROM user_selection ORDER BY id",
+        ) == [
+            {"id": second_data["id"], "exercise": "Dips", "exercise_order": 1},
+            {"id": first_data["id"], "exercise": "Bench Press", "exercise_order": 2},
+        ]
+
+    @pytest.mark.parametrize("legacy", [False, True], ids=["ordered", "legacy"])
+    def test_an_insert_the_database_refuses_is_still_a_server_error(
+        self, client, clean_db, exercise_factory, legacy,
+    ):
+        """Only a row that is already there is a duplicate. Any other failure stays a 500."""
+        exercise_factory("Bench Press")
+        if legacy:
+            clean_db.execute_query("ALTER TABLE user_selection DROP COLUMN exercise_order")
+        clean_db.execute_query(
+            "CREATE TRIGGER refuse_plan_rows BEFORE INSERT ON user_selection "
+            "BEGIN SELECT RAISE(ABORT, 'refused by the test'); END"
+        )
+
+        response = client.post("/add_exercise", json=self.ADD)
+
+        assert response.status_code == 500, response.text
+        error = response.get_json()
+        assert error["ok"] is False
+        assert error["error"]["code"] == "INTERNAL_ERROR"
+        assert error["error"]["message"] == error["message"] == "Failed to add exercise"
+        assert clean_db.fetch_all("SELECT id FROM user_selection") == []
+
+
 class TestPlanReplacedUnderAnOpenPage:
     """Another tab replaced the plan. This page still sends the ids of the old rows."""
 
