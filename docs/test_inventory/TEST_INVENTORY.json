@@ -4641,6 +4641,22 @@
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "keeps a refreshed estimate with a logged weight of a listed exercise, so Reset to suggestion restores it"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "keeps a refreshed estimate with an unread row of an unlisted exercise, so Reset to suggestion restores it"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "keeps a refreshed estimate with an unread row that already has the listed weight, so Reset to suggestion restores it"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "keeps a refreshed estimate with the listed weight, so Reset to suggestion restores it"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
         "name": "keeps a rir edit made while Add waits, on screen, in storage and in the saved row"
       },
       {
@@ -4674,6 +4690,22 @@
       {
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
         "name": "keeps a weight typed before the estimate of Push Up fails"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "keeps no added weight when the refresh after leaving imperial units replies for an unread row (trace open first: false)"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "keeps no added weight when the refresh after leaving imperial units replies for an unread row (trace open first: true)"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "keeps no added weight when the refresh after leaving metric units replies for an unread row (trace open first: false)"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "keeps no added weight when the refresh after leaving metric units replies for an unread row (trace open first: true)"
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
@@ -5351,7 +5383,7 @@
         "file": "static/js/modules/__tests__/workout-log.test.js"
       },
       {
-        "cases": 74,
+        "cases": 82,
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js"
       },
       {
@@ -5371,7 +5403,7 @@
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 1025,
+    "total_cases": 1033,
     "total_files": 35
   }
 }

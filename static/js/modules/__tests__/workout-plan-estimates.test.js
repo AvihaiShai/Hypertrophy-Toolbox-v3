@@ -706,6 +706,82 @@ it('stays silent when refreshing the shown estimate for other units fails', asyn
     expect(el('weight').value).toBe('0');
 });
 
+// The refresh after a unit switch reads the same endpoint as a selection, and
+// "Reset to suggestion" writes what it kept into the controls.
+const NO_REFERENCE = { ...NO_ADDED_WEIGHT, source: 'default', reason: 'default_no_reference' };
+const LOGGED = { ...CURL, weight: 10, source: 'log', reason: 'log' };
+const explained = reply => ({
+    ...reply,
+    fatigue_context: { headline: 'Chest is fresh' },
+    trace: { source: reply.source, steps: [{ label: 'Step' }] },
+});
+const traceToggle = () => el('workout-estimate-trace-toggle');
+const resetToSuggestion = () => document.querySelector('[data-fatigue-nudge-reset]');
+const otherUnits = system => (system === 'metric' ? 'imperial' : 'metric');
+
+/** Show an explained estimate, switch units, and answer the refresh that follows. */
+async function refreshForOtherUnits({ exercise, shown, from, refreshed, openFirst = false }) {
+    document.documentElement.dataset.measurementSystem = from;
+    const held = selectHeld(exercise);
+    held[0].resolve({ data: explained(shown) });
+    await flush();
+    if (openFirst) {
+        traceToggle().click();
+        // The reset control is on the page, so its absence later means something.
+        expect(resetToSuggestion()).not.toBeNull();
+    }
+    const draft = stored();
+    document.documentElement.dataset.measurementSystem = otherUnits(from);
+    document.dispatchEvent(new Event('measurements:changed'));
+    // Pages of earlier tests may ask too. This page's listener was added last.
+    held.at(-1).resolve({ data: explained(refreshed) });
+    await flush();
+    return draft;
+}
+
+it.each([
+    ['metric', true],
+    ['metric', false],
+    ['imperial', true],
+    ['imperial', false],
+])('keeps no added weight when the refresh after leaving %s units replies for an unread row (trace open first: %s)', async (from, openFirst) => {
+    const draft = await refreshForOtherUnits({ exercise: 'Push Up', shown: NO_REFERENCE, from, refreshed: UNREAD_ROW, openFirst });
+    // Open the trace whatever its state: pages of earlier tests share the document
+    // and may have closed it, and the page still renders what it kept.
+    if (el('workout-estimate-trace').hidden) traceToggle().click();
+    resetToSuggestion()?.click();
+    expect(el('weight').value).toBe('0');
+    expect(displayed()).toEqual(NO_ADDED_WEIGHT);
+    expect(stored()).toEqual(draft);
+    addButton().click();
+    expect(postPlanEdit).toHaveBeenCalledExactlyOnceWith(...added('Push Up', NO_ADDED_WEIGHT));
+    // The reply is dropped like a failed refresh: no trace, no reset control, no message.
+    expect(traceToggle().hidden).toBe(true);
+    expect(el('workout-estimate-trace').textContent).toBe('');
+    expect(resetToSuggestion()).toBeNull();
+    expect(warnings()).toEqual([]);
+});
+
+it.each([
+    ['the listed weight', 'Push Up', NO_REFERENCE],
+    ['an unread row that already has the listed weight', 'Push Up', { ...UNREAD_ROW, weight: 0 }],
+    ['a logged weight of a listed exercise', 'Push Up', LOGGED],
+    ['an unread row of an unlisted exercise', 'Curl', UNREAD_ROW],
+])('keeps a refreshed estimate with %s, so Reset to suggestion restores it', async (_, exercise, refreshed) => {
+    await refreshForOtherUnits({ exercise, shown: { ...refreshed, weight: 0, sets: 9 }, from: 'imperial', refreshed });
+    // A refresh explains the estimate and leaves the controls alone.
+    expect(el('weight').value).toBe('0');
+    expect(el('sets').value).toBe('9');
+    traceToggle().click();
+    resetToSuggestion().click();
+    expect(el('weight').value).toBe(String(refreshed.weight));
+    expect(el('sets').value).toBe(String(refreshed.sets));
+    expect(stored()).toMatchObject({ weight: String(refreshed.weight), sets: String(refreshed.sets) });
+    addButton().click();
+    expect(postPlanEdit).toHaveBeenCalledExactlyOnceWith(...added(exercise, { ...refreshed, sets: refreshed.sets }));
+    expect(warnings()).toEqual([]);
+});
+
 it.each([
     ['is absent', null],
     ['is empty', ''],

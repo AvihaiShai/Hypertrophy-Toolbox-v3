@@ -421,7 +421,8 @@ async function refreshEstimateTrace() {
         const response = await api.get(`/api/user_profile/estimate?exercise=${encodeURIComponent(exercise)}`,
             { showLoading: false, showErrorToast: false, retries: 0 });
         if (!isCurrent()) return;
-        latestTracePayload = resolveProfileEstimate(response.data || response);
+        // "Reset to suggestion" writes this payload's weight into the controls.
+        latestTracePayload = resolveProfileEstimate(readEstimate(defaultWeightEntry(exercise), response));
         if (!latestTracePayload.trace?.steps?.length) updateEstimateTraceUI(null);
         else if (!container.hidden) renderEstimateTrace(latestTracePayload);
     } catch {
@@ -734,6 +735,14 @@ function missedDefaultWeight(entry, estimate) {
         && estimate.weight !== entry.weight;
 }
 
+// Every reader of the estimate endpoint takes its reply through here, so such a
+// reply fails like a rejected request and its weight is never kept or applied.
+function readEstimate(entry, response) {
+    const estimate = response.data || response;
+    if (missedDefaultWeight(entry, estimate)) throw new Error('The exercise was not read.');
+    return estimate;
+}
+
 /**
  * Readiness marker: present on <html> while an estimate is in flight and may
  * still write the six Workout Controls.
@@ -780,9 +789,7 @@ async function requestEstimate(guard, canWriteCount = writeEveryCount) {
             { showLoading: false, showErrorToast: false, retries: 0 }
         );
         if (isCurrent()) {
-            const estimate = response.data || response;
-            if (missedDefaultWeight(defaultEntry, estimate)) throw new Error('The exercise was not read.');
-            applyEstimateToWorkoutControls(estimate, guard(), canWriteCount);
+            applyEstimateToWorkoutControls(readEstimate(defaultEntry, response), guard(), canWriteCount);
             outcome = 'applied';
         }
     } catch (error) {
