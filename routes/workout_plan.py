@@ -25,6 +25,7 @@ from utils.plan_edit_receipts import (
 )
 from utils.filter_values import catalog_option_kind, catalog_options, fetch_filter_values
 from utils.plan_generator import GENERATOR_ROUTINE_PROGRAMS, generate_starter_plan
+from utils.profile_estimator import exercise_default_weights
 from utils import schema_registry
 from utils.volume_progress import get_volume_progress
 from utils.routine_review import build_routine_review
@@ -96,8 +97,11 @@ def workout_plan():
     # Fetch initial exercises for the dropdown
     exercises = get_exercises()
     
+    # #1076: the page falls back to these when an estimate request fails, so the
+    # equipment rule stays on the server.
     return render_template("workout_plan.html", measurement_system=get_measurement_system(), filters=filters,
-                           exercises=exercises, catalog_option_kind=catalog_option_kind)
+                           exercises=exercises, catalog_option_kind=catalog_option_kind,
+                           default_weights=exercise_default_weights())
 
 
 @workout_plan_bp.route("/api/volume_progress")

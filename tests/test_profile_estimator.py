@@ -1,10 +1,13 @@
 import pytest
 
+import utils.profile_estimator as profile_estimator
+from tests.suggestion_support import seed_rows_all
 from utils.database import (
     upsert_user_profile_demographics,
     upsert_user_profile_lift,
     upsert_user_profile_preference,
 )
+from utils.measurement_units import save_measurement_system
 from utils.profile_estimator import (
     KEY_LIFT_LABELS,
     KEY_LIFT_SIDE,
@@ -17,6 +20,7 @@ from utils.profile_estimator import (
     round_weight,
     _load_basis_factor,
 )
+from utils.strength_calibration import set_calibration_mode
 
 
 def _create_exercise(
@@ -24,7 +28,7 @@ def _create_exercise(
     name,
     *,
     primary="Chest",
-    equipment="Barbell",
+    equipment: str | None = "Barbell",
     mechanic="Compound",
     movement_pattern=None,
 ):
@@ -1758,3 +1762,290 @@ def test_musclemap_back_regions_cover_upper_and_lower_back():
 
     assert mapping["lats"] == ["Upper Back"]
     assert mapping["lower-back"] == ["Lower Back"]
+
+
+# Issue #1076 — a Bodyweight exercise without a better estimate gets no added load.
+
+BODYWEIGHT_WEIGHT_STEP = {
+    "label": "Working weight",
+    "value": 0.0,
+    "unit": "kg",
+    "detail": "Bodyweight movement — no added load.",
+}
+ADDED_LOAD_RULE = {"weight": 0.0, "hint": "added_load"}
+ESTIMATE_KEYS = {
+    "weight", "sets", "min_rep", "max_rep", "rir", "rpe", "source", "reason", "is_dumbbell", "trace",
+}
+
+
+def _without_trace(estimate):
+    return {key: value for key, value in estimate.items() if key != "trace"}
+
+
+def _default_estimate(weight, reason):
+    return {
+        "weight": weight,
+        "sets": 3,
+        "min_rep": 6,
+        "max_rep": 8,
+        "rir": 3,
+        "rpe": 7.0,
+        "source": "default",
+        "reason": reason,
+        "is_dumbbell": False,
+    }
+
+
+def _raise(*args, **kwargs):
+    raise RuntimeError("simulated read failure")
+
+
+def _insert_seed_catalog(db):
+    """Copy the tracked catalog's estimator fields in one write; return its rows by name."""
+    rows = seed_rows_all()
+    db.executemany(
+        """
+        INSERT INTO exercises (exercise_name, primary_muscle_group, equipment, mechanic, movement_pattern)
+        VALUES (:exercise_name, :primary_muscle_group, :equipment, :mechanic, :movement_pattern)
+        """,
+        rows.values(),
+    )
+    return rows
+
+
+def _save_demographics(db):
+    upsert_user_profile_demographics(
+        gender="M", age=None, height_cm=None, weight_kg=80, experience_years=3, db=db
+    )
+
+
+@pytest.mark.parametrize(
+    "prepare",
+    [
+        pytest.param(lambda db: None, id="empty-profile"),
+        pytest.param(_save_demographics, id="demographics-only"),
+        pytest.param(
+            lambda db: upsert_user_profile_lift("barbell_back_squat", 100, 5, db=db),
+            id="unrelated-reference-lift",
+        ),
+        pytest.param(lambda db: save_measurement_system("imperial", db=db), id="imperial"),
+    ],
+)
+def test_bodyweight_default_has_no_added_load(clean_db, prepare):
+    name = _create_exercise(clean_db, "Incline Push Up", equipment="Bodyweight")
+    prepare(clean_db)
+
+    estimate = estimate_for_exercise(name, db=clean_db)
+
+    assert _without_trace(estimate) == _default_estimate(0.0, "default_no_reference")
+    assert estimate["trace"]["steps"][-1] == BODYWEIGHT_WEIGHT_STEP
+
+
+@pytest.mark.parametrize("equipment", [" bodyweight ", "BODYWEIGHT"])
+def test_bodyweight_default_accepts_equipment_spellings(clean_db, equipment):
+    name = _create_exercise(clean_db, "Incline Push Up", equipment=equipment)
+
+    estimate = estimate_for_exercise(name, db=clean_db)
+
+    assert _without_trace(estimate) == _default_estimate(0.0, "default_no_reference")
+
+
+def test_bodyweight_default_keeps_the_reply_shape(clean_db):
+    bodyweight = _create_exercise(clean_db, "Incline Push Up", equipment="Bodyweight")
+    barbell = _create_exercise(clean_db, "Barbell Floor Press", equipment="Barbell")
+
+    estimate = estimate_for_exercise(bodyweight, db=clean_db)
+    generic = estimate_for_exercise(barbell, db=clean_db)
+
+    assert set(estimate) == set(generic) == ESTIMATE_KEYS
+    assert set(estimate["trace"]) == {"source", "steps", "improvement_hint"}
+    # The added step is the only difference between the two traces.
+    assert estimate["trace"] == {
+        **generic["trace"],
+        "steps": [*generic["trace"]["steps"], BODYWEIGHT_WEIGHT_STEP],
+    }
+
+
+def test_every_bodyweight_catalog_exercise_defaults_to_no_added_load(clean_db):
+    rows = _insert_seed_catalog(clean_db)
+    names = {name for name, row in rows.items() if row["equipment"] == "Bodyweight"}
+    # Above zero, not a fixed count: an approved catalog change may add or remove rows.
+    assert len(names) > 0
+    assert "Weighted Push-up" in names
+    assert any("Assisted" in name for name in names)
+
+    estimates = {name: _without_trace(estimate_for_exercise(name, db=clean_db)) for name in names}
+
+    expected = _default_estimate(0.0, "default_no_reference")
+    assert {name: estimate for name, estimate in estimates.items() if estimate != expected} == {}
+
+
+def test_bodyweight_default_survives_a_failure_after_the_row_is_read(clean_db, monkeypatch):
+    name = _create_exercise(clean_db, "Incline Push Up", equipment="Bodyweight")
+    monkeypatch.setattr(profile_estimator, "_lookup_learned_calibration", _raise)
+
+    estimate = estimate_for_exercise(name, db=clean_db)
+
+    assert _without_trace(estimate) == _default_estimate(0.0, "default_missing")
+    assert set(estimate["trace"]) == {"source", "steps"}
+    assert estimate["trace"]["steps"][-1] == BODYWEIGHT_WEIGHT_STEP
+
+
+def test_failure_before_the_row_is_read_keeps_the_generic_default(clean_db, monkeypatch):
+    name = _create_exercise(clean_db, "Incline Push Up", equipment="Bodyweight")
+    monkeypatch.setattr(clean_db, "fetch_one", _raise)
+
+    estimate = estimate_for_exercise(name, db=clean_db)
+
+    assert _without_trace(estimate) == _default_estimate(25.0, "default_missing")
+    assert _trace_step_labels(estimate) == ["Exercise not found"]
+
+
+@pytest.mark.parametrize(
+    ("equipment", "reason"),
+    [
+        ("Barbell", "default_no_reference"),
+        (None, "default_no_reference"),
+        ("Trx", "default_excluded"),
+        ("Band", "default_excluded"),
+        ("Stretches", "default_excluded"),
+    ],
+)
+def test_other_equipment_keeps_the_generic_default_weight(clean_db, equipment, reason):
+    name = _create_exercise(clean_db, "Plain Chest Movement", equipment=equipment)
+
+    estimate = estimate_for_exercise(name, db=clean_db)
+
+    assert _without_trace(estimate) == _default_estimate(25.0, reason)
+    assert "Working weight" not in _trace_step_labels(estimate)
+
+
+@pytest.mark.parametrize("logged_weight", [10.0, 0.0])
+def test_bodyweight_log_still_wins_over_the_default(
+    clean_db, workout_plan_factory, workout_log_factory, logged_weight
+):
+    name = _create_exercise(clean_db, "Incline Push Up", equipment="Bodyweight")
+    plan_id = workout_plan_factory(exercise_name=name, weight=25.0)
+    workout_log_factory(plan_id=plan_id, exercise=name, planned_weight=25.0, scored_weight=logged_weight)
+
+    assert _without_trace(estimate_for_exercise(name, db=clean_db)) == {
+        "weight": logged_weight,
+        "sets": 3,
+        "min_rep": 6,
+        "max_rep": 8,
+        "rir": 2,
+        "rpe": 8.0,
+        "source": "log",
+        "reason": "log",
+        "is_dumbbell": False,
+    }
+
+
+def test_bodyweight_learned_value_still_wins_over_the_default(clean_db):
+    name = _create_exercise(clean_db, "Incline Push Up", equipment="Bodyweight")
+    set_calibration_mode("suggest", db=clean_db)
+    clean_db.execute_query(
+        """
+        INSERT INTO learned_strength_calibrations (
+            exercise_name, suggested_weight, suggested_min_reps, suggested_max_reps,
+            suggested_rir, suggested_rpe, confidence, sample_count, estimated_1rm,
+            source, created_at, updated_at
+        ) VALUES (?, 12.5, 8, 10, 1, 9.0, 'high', 3, 20.0, 'exact_logs',
+                  CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+        """,
+        (name,),
+    )
+
+    assert _without_trace(estimate_for_exercise(name, db=clean_db)) == {
+        "weight": 12.5,
+        "sets": 3,
+        "min_rep": 8,
+        "max_rep": 10,
+        "rir": 1,
+        "rpe": 9.0,
+        "source": "learned",
+        "reason": "learned_calibration",
+        "is_dumbbell": False,
+    }
+
+
+def test_bodyweight_reference_lift_still_wins_over_the_default(clean_db):
+    name = _create_exercise(clean_db, "Pull Up", primary="Latissimus Dorsi", equipment="Bodyweight")
+    upsert_user_profile_lift("bodyweight_pullups", 0, 12, db=clean_db)
+
+    assert _without_trace(estimate_for_exercise(name, db=clean_db)) == {
+        "weight": 0.0,
+        "sets": 3,
+        "min_rep": 12,
+        "max_rep": 12,
+        "rir": 1,
+        "rpe": 9.0,
+        "source": "profile",
+        "reason": "profile",
+        "is_dumbbell": False,
+    }
+
+
+@pytest.mark.parametrize(
+    ("equipment", "rule", "weight"),
+    [
+        (None, None, 25.0),
+        ("", None, 25.0),
+        ("Not Equipment", None, 25.0),
+        ("Bodyweight", ADDED_LOAD_RULE, 0.0),
+        (" bodyweight ", ADDED_LOAD_RULE, 0.0),
+        ("Trx", None, 25.0),
+        ("Barbell", None, 25.0),
+    ],
+)
+def test_default_rule_and_weight_by_equipment(equipment, rule, weight):
+    assert profile_estimator.default_rule_for(equipment) == rule
+    assert profile_estimator.default_weight_for(equipment) == weight
+
+
+def test_exercise_default_weights_lists_exactly_the_bodyweight_catalog(clean_db):
+    rows = _insert_seed_catalog(clean_db)
+
+    lookup = profile_estimator.exercise_default_weights(db=clean_db)
+
+    assert len(lookup) > 0
+    assert set(lookup) == {name for name, row in rows.items() if row["equipment"] == "Bodyweight"}
+    assert set(lookup) == {
+        name
+        for name, row in rows.items()
+        if profile_estimator.default_rule_for(row["equipment"]) is not None
+    }
+    assert all(entry == ADDED_LOAD_RULE for entry in lookup.values())
+    # The page falls back to this lookup, so it must agree with the estimator.
+    assert {name: estimate_for_exercise(name, db=clean_db)["weight"] for name in lookup} == {
+        name: entry["weight"] for name, entry in lookup.items()
+    }
+
+
+def test_exercise_default_weights_opens_its_own_handler_and_keeps_stored_names(clean_db):
+    awkward = """Coach's "Best" </script> Push Up"""
+    _create_exercise(clean_db, awkward, equipment="Bodyweight")
+    _create_exercise(clean_db, "Spelled Push Up", equipment=" bodyweight ")
+    _create_exercise(clean_db, "Barbell Floor Press", equipment="Barbell")
+    _create_exercise(clean_db, "No Equipment Press", equipment=None)
+    _create_exercise(clean_db, None, equipment="Bodyweight")
+    _create_exercise(clean_db, "   ", equipment="Bodyweight")
+
+    assert profile_estimator.exercise_default_weights() == {
+        awkward: ADDED_LOAD_RULE,
+        "Spelled Push Up": ADDED_LOAD_RULE,
+    }
+
+
+@pytest.mark.parametrize("own_handler", [False, True])
+def test_exercise_default_weights_is_empty_after_a_read_error(clean_db, monkeypatch, own_handler):
+    _create_exercise(clean_db, "Incline Push Up", equipment="Bodyweight")
+    logged = []
+    monkeypatch.setattr(profile_estimator.logger, "exception", lambda *args, **kwargs: logged.append(args))
+    if own_handler:
+        monkeypatch.setattr(profile_estimator, "DatabaseHandler", _raise)
+    else:
+        monkeypatch.setattr(clean_db, "fetch_all", _raise)
+
+    assert profile_estimator.exercise_default_weights(db=None if own_handler else clean_db) == {}
+    assert len(logged) == 1

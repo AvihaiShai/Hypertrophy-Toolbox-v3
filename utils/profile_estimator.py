@@ -59,7 +59,10 @@ from utils._profile_estimator.constants import (  # noqa: F401
     DEFAULT_ESTIMATE,
     DEFAULT_PREFERENCES,
     DIRECT_LIFT_MATCHERS,
+    default_rule_for,
+    default_weight_for,
     DUMBBELL_LIFT_KEYS,
+    EQUIPMENT_DEFAULT_RULES,
     EXCLUDED_EQUIPMENT,
     EXPERIENCE_MULTIPLIERS,
     EXPERIENCE_TIER_BOUNDS,
@@ -133,6 +136,9 @@ from utils._profile_estimator.bodymap import (  # noqa: F401
 
 
 def estimate_for_exercise(exercise_name: str, *, db: DatabaseHandler) -> dict[str, Any]:
+    # Kept outside the ``try`` so a failure after the row is read still gets
+    # the equipment's own default weight.
+    equipment: Optional[str] = None
     try:
         if not exercise_name or not exercise_name.strip():
             return _default("default_missing")
@@ -148,8 +154,9 @@ def estimate_for_exercise(exercise_name: str, *, db: DatabaseHandler) -> dict[st
         if not exercise_row:
             return _default("default_missing")
 
+        equipment = exercise_row.get("equipment")
         derive_missing_patterns([exercise_row])
-        is_dumbbell = normalize_equipment(exercise_row.get("equipment")) == "Dumbbells"
+        is_dumbbell = normalize_equipment(equipment) == "Dumbbells"
 
         system = get_measurement_system(db)
         learned = _lookup_learned_calibration(exercise_row["exercise_name"], db, system=system)
@@ -187,11 +194,36 @@ def estimate_for_exercise(exercise_name: str, *, db: DatabaseHandler) -> dict[st
             return cold_start
 
         if classify_tier(exercise_row) == "excluded":
-            return _default("default_excluded", is_dumbbell=is_dumbbell)
-        return _default("default_no_reference", is_dumbbell=is_dumbbell)
+            return _default("default_excluded", is_dumbbell=is_dumbbell, equipment=equipment)
+        return _default("default_no_reference", is_dumbbell=is_dumbbell, equipment=equipment)
     except Exception:
         logger.exception("Failed to estimate workout controls for %s", exercise_name)
-        return _default("default_missing")
+        return _default("default_missing", equipment=equipment)
+
+
+def exercise_default_weights(*, db: Optional[DatabaseHandler] = None) -> dict[str, dict[str, Any]]:
+    """Catalog exercises whose equipment has its own default weight, by stored name.
+
+    The Plan page embeds this for the case where an estimate request fails. A
+    read error returns an empty lookup, because the page must still render.
+    """
+    try:
+        if db is None:
+            with DatabaseHandler() as connection:
+                return exercise_default_weights(db=connection)
+        rows = db.fetch_all("SELECT exercise_name, equipment FROM exercises")
+    except Exception:
+        logger.exception("Failed to read the default exercise weights")
+        return {}
+
+    weights: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        name = row["exercise_name"]
+        rule = default_rule_for(row["equipment"])
+        # SQLite can store a non-text name; the page matches on text names only.
+        if rule is not None and isinstance(name, str) and name.strip():
+            weights[name] = dict(rule)
+    return weights
 
 
 def _performed_rep_count(value: Any) -> Optional[int]:
