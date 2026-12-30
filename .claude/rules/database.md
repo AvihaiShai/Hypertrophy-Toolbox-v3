@@ -88,6 +88,10 @@ tests and explicit empty-schema initialization remain empty. Where the catalog's
 values came from is recorded in `docs/product/CATALOG_PROVENANCE.md`; a change to
 seed values adds a line to its "Later changes" section.
 
+The #1072 seed stores preferred labels and isolated-muscle keys. No startup step
+converts existing labels or pairs. The reversible record in `tests/fixtures/catalog_labels_1072.json`
+is for tests and Routine Review evaluation only. Undo #1072 before reconstructing #1083 history.
+
 For an approved seed repair, start with an isolated copy of the current shipped
 seed. Never use a live database or a personal backup. Check the expected old
 values before applying the approved changes in one transaction. Commit, run

@@ -27,6 +27,7 @@ from typing import Any
 import pytest
 
 import utils.config
+from scripts.catalog_labels_1072 import reference_before_labels
 from scripts.evaluate_routine_review import historical_rows
 from tests.routine_review_support import (
     FINGERPRINT_COLUMNS,
@@ -41,7 +42,7 @@ from tests.routine_review_support import (
     review_row,
 )
 from utils.catalog_upgrade import upgrade_catalog_from_seed
-from utils.routine_review import review_rows
+from utils.routine_review import differing_fingerprint_fields, review_rows, row_fingerprint_values
 from utils.routine_review_mappings import (
     EXACT,
     FAMILIES,
@@ -229,7 +230,7 @@ def test_every_fingerprint_names_a_public_catalog_and_each_exercise_keeps_a_refe
 
 def test_each_fingerprint_equals_its_named_catalog_row(reference_rows, e2e_rows):
     catalogs = {
-        "reference": reference_rows,
+        "reference": reference_before_labels(reference_rows),
         "e2e_fixture": e2e_rows,
         "before_1083": historical_rows(reference_rows),
         "upgraded_1083": historical_rows(reference_rows, upgraded=True),
@@ -240,6 +241,9 @@ def test_each_fingerprint_equals_its_named_catalog_row(reference_rows, e2e_rows)
             row = catalogs.get(fingerprint.catalog, {}).get(name)
             stored = _fingerprint_values(fingerprint)
             actual = None if row is None else _row_values(row)
+            if fingerprint.catalog == "reference":
+                current = row_fingerprint_values(reference_rows[name])
+                assert not differing_fingerprint_fields(current, fingerprint), name
             if stored != actual:
                 wrong.append((label, fingerprint.catalog, stored, actual))
 
@@ -427,7 +431,7 @@ def test_only_the_nine_approved_fingerprint_sets_changed_since_5743e74b():
     assert canonical_sha256(data) == "a24d21962fadbf505bc532b8b5102b8d0cfe3be2cfe04898ab28911bacc42e4c"
 
 
-def test_all_three_catalog_states_give_identical_reviewed_credits(reference_rows):
+def test_all_four_catalog_states_give_identical_reviewed_credits(reference_rows):
     def review(rows):
         plan = [
             review_row(name, rows[name], row_id=i)
@@ -441,6 +445,7 @@ def test_all_three_catalog_states_give_identical_reviewed_credits(reference_rows
         assert all(item["resolution"] == "exact" for item in result["exercises"])
         return result
 
+    assert review(reference_rows) == review(reference_before_labels(reference_rows))
     assert review(reference_rows) == review(historical_rows(reference_rows)) == review(
         historical_rows(reference_rows, upgraded=True)
     )

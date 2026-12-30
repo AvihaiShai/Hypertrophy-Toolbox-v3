@@ -1,18 +1,23 @@
 """Compare readers on the same plan with old, mixed and final catalog spellings."""
 from collections import Counter
+from contextlib import contextmanager
 from datetime import date
 from itertools import product
 import random
+import shutil
 
 import pytest
 
+import utils.config
 from scripts.evaluate_routine_review import labels_template
+from tests.catalog_repairs import replay_labels
+from utils import db_isolation
 from utils._profile_estimator.core_math import imperial_load_grid
 from utils.database import DatabaseHandler, upsert_user_profile_demographics
 from utils.effective_sets import ContributionMode, CountingMode
 from utils.exercise_labels import (
     CATALOG_EQUIPMENT, CATALOG_ISOLATED, EQUIPMENT, FILTER_VOCABULARIES, ISOLATED,
-    MUSCLES, detail_list_text, detail_name,
+    MUSCLES, detail_name,
 )
 from utils.exercise_replacement import _build_replacement_candidates
 from utils.fatigue_data import build_fatigue_page_context, compute_weekly_fatigue
@@ -24,6 +29,7 @@ from utils.profile_estimator import (
     _build_related_learned_trace, _format_rounding_label, classify_tier, estimate_for_exercise, round_weight,
 )
 from utils.routine_review import build_routine_review
+from utils.schema_registry import run_all_initializers
 from utils.session_summary import calculate_session_summary
 from utils.volume_progress import aggregate_planned_sets
 from utils.weekly_summary import (
@@ -96,49 +102,40 @@ def test_mixed_generator_options(client, exercise_factory):
 
 
 @pytest.fixture
-def catalog(clean_db, catalog_db_path):
-    """Read only the seed snapshot. Both projections live in the empty test schema."""
-    with DatabaseHandler(catalog_db_path) as seed:
-        rows = seed.fetch_all("SELECT * FROM exercises ORDER BY exercise_name")
-        pairs = seed.fetch_all("SELECT exercise_name, muscle FROM exercise_isolated_muscles")
-    db = clean_db
-    columns = (
-        "exercise_name", "primary_muscle_group", "secondary_muscle_group", "tertiary_muscle_group",
-        "advanced_isolated_muscles", "force", "mechanic", "utility", "difficulty", "equipment",
-        "movement_pattern", "movement_subpattern",
-    )
-    db.executemany(
-        f"INSERT INTO exercises ({','.join(columns)}) VALUES ({','.join('?' for _ in columns)})",
-        [tuple(row[key] for key in columns) for row in rows],
-    )
-    db.executemany("INSERT INTO exercise_isolated_muscles VALUES (?, ?)",
-                   [(p["exercise_name"], p["muscle"]) for p in pairs])
-    db.execute_query("""
-        INSERT INTO user_selection (routine, exercise, sets, min_rep_range, max_rep_range, rir, rpe, weight)
-        SELECT 'Catalog', exercise_name, 3, 6, 8, 3, 7, 40 FROM exercises ORDER BY exercise_name
-    """)
-    upsert_user_profile_demographics(gender="M", age=30, height_cm=180, weight_kg=80, experience_years=3, db=db)
-    return db
+def catalog(catalog_db_path, tmp_path, monkeypatch):
+    """Give every reader, including those opening fresh connections, the same selected file."""
+    monkeypatch.setattr(utils.config, "DB_FILE", catalog_db_path)
+    run_all_initializers(force_base=True)
+    with DatabaseHandler() as db:
+        db.execute_query("""
+            INSERT INTO user_selection (routine, exercise, sets, min_rep_range, max_rep_range, rir, rpe, weight)
+            SELECT 'Catalog', exercise_name, 3, 6, 8, 3, 7, 40 FROM exercises ORDER BY exercise_name
+        """)
+        # Score reps for the renamed role, leaving weights out so history cannot override the estimator.
+        db.execute_query("""
+            INSERT INTO workout_log (workout_plan_id, routine, exercise, planned_sets,
+                                     scored_min_reps, scored_max_reps, scored_rir, created_at)
+            SELECT p.id, p.routine, p.exercise, p.sets, 6, 8, 2, '2026-12-01'
+            FROM user_selection p JOIN exercises e ON e.exercise_name = p.exercise
+            WHERE e.tertiary_muscle_group = 'Erector Spinae'
+        """)
+        upsert_user_profile_demographics(gender="M", age=30, height_cm=180, weight_kg=80, experience_years=3, db=db)
 
+    previous = str(tmp_path / "previous.db")
+    db_isolation.require_source(catalog_db_path, previous)
+    db_isolation.require_database(previous)
+    shutil.copyfile(catalog_db_path, previous)
+    with DatabaseHandler(previous) as db, db.connection:
+        replay_labels(db.connection, reverse=True)
 
-def _final_labels(row):
-    # Only a test projection of the agreed spellings. Never save through the normalizers.
-    result = dict(row)
-    for field, old_values in {
-        "mechanic": ("compound", "isolation"), "force": ("push", "pull"),
-        "difficulty": ("beginner", "intermediate", "advanced"), "utility": ("basic", "auxiliary"),
-    }.items():
-        if row[field] in old_values:
-            result[field] = row[field].title()
-    if row["difficulty"] == "novice":
-        result["difficulty"] = "Beginner"
-    if row["equipment"] == "Stretches" and row["mechanic"] == "Hold" and not row["force"]:
-        result.update(mechanic=None, force="Hold")
-    if row["tertiary_muscle_group"] == "Erectors":
-        result["tertiary_muscle_group"] = "Erector Spinae"
-    result["equipment"] = EQUIPMENT_NAMES.get(row["equipment"], row["equipment"])
-    result["advanced_isolated_muscles"] = detail_list_text(row["advanced_isolated_muscles"])
-    return result
+    @contextmanager
+    def select(*, converted):
+        with monkeypatch.context() as patch:
+            patch.setattr(utils.config, "DB_FILE", catalog_db_path if converted else previous)
+            with DatabaseHandler() as db:
+                yield db
+
+    return select
 
 
 def _apply_projection(db, rows):
@@ -180,6 +177,9 @@ def _training_results(db, rows):
     assert any(bar["muscle"] == "Lower Back" and bar["score"] > 0 for bar in page["muscles_logged"])
     results["fatigue"] = compute_weekly_fatigue(), page
     results["review"] = build_routine_review(db=db)
+    results["inferred"] = {
+        r["exercise_name"]: _infer_pattern(r["mechanic"], r["primary_muscle_group"]) for r in rows
+    }
     results["tiers"] = {r["exercise_name"]: classify_tier(r) for r in rows}
     for system in ("imperial", "metric"):
         save_measurement_system(system, db=db)
@@ -196,10 +196,24 @@ def _training_results(db, rows):
             random.seed(1072)
             generator = PlanGenerator(GeneratorConfig(environment=env, experience_level=level))
             selector = generator.selector
-            allowed = [r["exercise_name"] for r in selector._load_exercises() if selector._is_exercise_allowed(r)]
+            loaded = selector._load_exercises()
+            assert [r["exercise_name"] for r in loaded] == [r["exercise_name"] for r in rows]
+            allowed = [r["exercise_name"] for r in loaded if selector._is_exercise_allowed(r)]
+            # Include the whole scored pool per slot, even candidates that lose the tie-break.
+            scores = []
+            score = selector._score_exercise
+
+            def record_score(exercise, slot, routine):
+                value = score(exercise, slot, routine)
+                if value > -1000:
+                    scores.append((routine, slot, exercise["exercise_name"], value))
+                return value
+
+            selector._score_exercise = record_score
             plan = generator.generate()
+            assert scores
             assert allowed and plan.total_exercises
-            results[env, level] = allowed, plan.to_dict()
+            results[env, level] = allowed, scores, plan.to_dict()
     finally:
         random.setstate(state)
     return results
@@ -226,30 +240,35 @@ def _categories():
     return {(r["category"], r["subcategory"]): r["total_exercises"] for r in calculate_exercise_categories()}
 
 
-def test_seed_readers_before_and_after_label_changes(catalog):
-    db = catalog
+def _measure(db):
     rows = db.fetch_all("SELECT * FROM exercises ORDER BY exercise_name")
-    final = [_final_labels(row) for row in rows]
-    stretches = {r["exercise_name"] for r, f in zip(rows, final) if r["force"] != "Hold" and f["force"] == "Hold"}
+    result = _training_results(db, rows)
+    candidates = _candidates(db, rows)
+    assert len(candidates) == len(rows) == 1897 and any(candidates.values())
+    result.update(candidates=candidates, filters=_filters(db), categories=_categories())
+    return rows, result
+
+
+def _compare(before, after):
+    assert before.keys() == after.keys()
+    for key in before:
+        assert before[key] == after[key], key
+
+
+def test_seed_readers_before_and_after_label_changes(catalog):
+    with catalog(converted=False) as db:
+        rows, before = _measure(db)
+    with catalog(converted=True) as db:
+        final, after = _measure(db)
+    stretches = {r["exercise_name"] for r in rows if r["mechanic"] == "Hold" and r["equipment"] == "Stretches"}
     assert len(stretches) == 41
     assert sum(r["difficulty"] == "novice" for r in rows) == 35
-    for r in rows:
-        if r["exercise_name"] in stretches:
-            primary = r["primary_muscle_group"]
-            assert _infer_pattern("Hold", primary) == _infer_pattern(None, primary), r["exercise_name"]
-    # Score reps for the renamed role. Omit weights so history cannot override the estimator.
-    db.execute_query("""
-        INSERT INTO workout_log (workout_plan_id, routine, exercise, planned_sets,
-                                 scored_min_reps, scored_max_reps, scored_rir, created_at)
-        SELECT p.id, p.routine, p.exercise, p.sets, 6, 8, 2, '2026-12-01'
-        FROM user_selection p JOIN exercises e ON e.exercise_name = p.exercise
-        WHERE e.tertiary_muscle_group = 'Erectors'
-    """)
-    before = _training_results(db, rows)
-    candidates = _candidates(db, rows)
-    assert len(candidates) == len(rows) and any(candidates.values())
-    filters = _filters(db)
-    categories = _categories()
+    assert {r["exercise_name"] for r in final if r["mechanic"] == "Hold"} == {"Dumbbell Plank Pullthrough"}
+    for row in final:
+        if row["exercise_name"] in stretches:
+            assert (row["force"], row["mechanic"]) == ("Hold", None)
+    categories = before["categories"]
+    filters = before["filters"]
     assert categories.pop(("Difficulty", "Novice")) == 35
     categories["Difficulty", "Beginner"] += 35
     categories["Force", "Hold"] += len(stretches)
@@ -260,18 +279,26 @@ def test_seed_readers_before_and_after_label_changes(catalog):
     filters["force", "Hold"].update(stretches)
     filters["mechanic", "Hold"].difference_update(stretches)
 
-    _apply_projection(db, final[::2])
-    assert build_routine_review(db=db) == before["review"]
-    _apply_projection(db, final[1::2])
-    db.executemany("UPDATE OR REPLACE exercise_isolated_muscles SET muscle=? WHERE muscle=?",
-                   [(new, old) for old, new in PAIR_NAMES.items()])
-    projected = db.fetch_all("SELECT * FROM exercises ORDER BY exercise_name")
-    after = _training_results(db, projected)
-    for key in before:
-        assert before[key] == after[key], key
-    assert _categories() == categories
-    assert _filters(db) == filters
-    assert _candidates(db, projected) == candidates
+    assert len(after["filters"]["force", "Hold"]) == 268
+    assert len(after["filters"]["mechanic", "Hold"]) == 1
+    _compare(before, after)
+
+    with catalog(converted=False) as db:
+        _apply_projection(db, final[::2])
+        assert build_routine_review(db=db) == before["review"]
+
+
+def test_comparison_detects_a_planted_defect(catalog):
+    def weekly():
+        return {"weekly": calculate_weekly_summary(full_precision=True)}
+
+    with catalog(converted=False):
+        expected = weekly()
+    with catalog(converted=True) as db:
+        _compare(expected, weekly())
+        db.execute_query("UPDATE exercises SET primary_muscle_group='Calves' WHERE exercise_name='Bench Press'")
+        with pytest.raises(AssertionError, match="weekly"):
+            _compare(expected, weekly())
 
 
 def test_smith_machine_imperial_minimum():
@@ -302,9 +329,37 @@ def test_detail_text_fallback_preserves_distribution(clean_db, exercise_factory,
 
 
 def test_seed_detail_text_without_association_rows(catalog):
-    catalog.execute_query("DELETE FROM exercise_isolated_muscles")
-    rows = catalog.fetch_all("SELECT * FROM exercises")
-    before = [_volume(mode) for mode in ("basic", "advanced")]
+    def without_pairs(converted):
+        with catalog(converted=converted) as db:
+            db.execute_query("DELETE FROM exercise_isolated_muscles")
+            return [_volume(mode) for mode in ("basic", "advanced")]
+
+    before = without_pairs(False)
     assert before[1][1]["csv_fallback_count"] > 0
-    _apply_projection(catalog, [_final_labels(row) for row in rows])
-    assert [_volume(mode) for mode in ("basic", "advanced")] == before
+    assert without_pairs(True) == before
+
+
+def test_converted_labels_in_plan_info_superset_and_swap(client, catalog_db_path, test_db_path, workout_plan_factory):
+    from tests.routine_review_support import copy_catalog_rows
+
+    smith = "Smith Bent Knee Good-morning"
+    cable = "Cable Pushdown"
+    alternative = "Cable Pushdown with V-bar"
+    copy_catalog_rows(catalog_db_path, test_db_path, [smith, cable, alternative])
+    ids = [workout_plan_factory(name, routine="Labels") for name in (smith, cable)]
+    expected = {
+        "tertiary_muscle_group": "Erector Spinae", "advanced_isolated_muscles": "Erector Spinae", "utility": "Basic",
+    }
+    info = client.get(f"/get_exercise_info/{smith}").get_json()["data"]
+    assert dict(expected, equipment="Smith Machine", force="Pull", mechanic="Isolation",
+                difficulty="Intermediate").items() <= info.items()
+    options = client.get("/get_generator_options").get_json()["data"]
+    assert options["available_equipment"] == ["Cables", "Smith Machine"]
+    plan = client.get("/get_workout_plan").get_json()["data"]
+    linked = client.post("/api/superset/link", json={"exercise_ids": ids}).get_json()["data"]
+    for rows in (plan, linked["exercises"]):
+        row = next(r for r in rows if r["exercise"] == smith)
+        assert expected.items() <= row.items()
+    swapped = client.post("/replace_exercise", json={"id": ids[1]}).get_json()["data"]["updated_row"]
+    assert swapped["exercise"] == alternative
+    assert (swapped["utility"], swapped["advanced_isolated_muscles"]) == ("Auxiliary", "Triceps Brachii")

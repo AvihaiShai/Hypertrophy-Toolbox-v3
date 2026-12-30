@@ -28,7 +28,8 @@ silently discard the user's edit. Only the columns no application path lets a
 user write are refreshed. For the same reason `exercise_isolated_muscles` is
 populated only for exercises this upgrade inserts: for existing rows it is
 derived from the user-editable `advanced_isolated_muscles` column, so
-reconciling it would overwrite user intent.
+reconciling it would overwrite user intent. The #1072 spellings therefore
+apply only to newly seeded or newly inserted rows.
 """
 from __future__ import annotations
 
@@ -53,6 +54,7 @@ SHIPPED_CATALOG_HASHES = (
     "2a10d572a42ea92e958fca1b8b0431256ac413950ec682cfc6eb4bb86f08ac50",  # a3121bfd
     "101f498f9f3ca06c503d67d6845c96a263e370390b31e43492435d5e96053be3",  # 71eaaeaf
     "1e1774c45c4a1d630797798297f028ec9068d4da850db53757fe93193dac7977",  # catalog repairs, issue 1083
+    "0d04b4eb06b3cead9c54f868d915be1b13b7f1a7fda732d5031ba2a27028a57d",  # label spelling, issue 1072
 )
 
 CATALOG_VERSION = 1

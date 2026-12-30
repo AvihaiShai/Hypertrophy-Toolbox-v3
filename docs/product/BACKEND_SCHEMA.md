@@ -279,10 +279,17 @@ build they arrive with the table. The `ALTER TABLE` statements that add them are
 `PRAGMA table_info` check taken *after* the create, so they fire only on a pre-existing database
 that lacks them.
 
+The #1072 seed stores `Erector Spinae` in the tertiary role and readable, ordered detail
+lists. Equipment uses `Smith Machine`, `Medicine Ball`, `BOSU Ball` and `TRX`. Force, mechanic,
+difficulty and the Basic and Auxiliary utility labels use consistent case. The 35 `novice`
+values are `Beginner`. For 41 stretches, `force` is `Hold` and `mechanic` is NULL.
+These are seed values. Existing rows retain their labels during a catalog refresh.
+
 #### `exercise_isolated_muscles`
 
-Normalized expansion of `exercises.advanced_isolated_muscles` — one row per exercise/muscle
-pair, muscle stored lowercase. 1,597 rows in the seed.
+The seed has 1,597 exercise/muscle pairs with lowercase keys. #1072 renames 200 keys
+in place, including `latissimus-dorsi` to `lats`. The pairs are independent of the detail
+text and the conversion preserves associations that appear only here.
 
 | Column | Type | Null | Default |
 |---|---|---|---|
