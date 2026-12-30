@@ -20,6 +20,7 @@ import { test, expect } from './console-guard';
 import { confirmErase, eraseError, eraseModalTransition, eraseReceipt, nextDocument, openErase } from './home-fixture';
 import { renewGeneration } from './generation-client';
 import { carriesRoutine, collectConsoleUrls } from './request-privacy';
+import patternChanges from '../tests/fixtures/catalog_patterns_1081.json';
 import reviewMocks from './fixtures/routine-review-mocks.json';
 import roleCells from './fixtures/exercise-role-cells.json';
 import utilityCells from './fixtures/exercise-utility-cells.json';
@@ -1362,6 +1363,25 @@ test.describe('Plan Generator v1.5.0 Features', () => {
     expect(data.data.time_budget).toHaveProperty('max');
     expect(data.data.time_budget).toHaveProperty('presets');
     expect(Array.isArray(data.data.time_budget.presets)).toBe(true);
+  });
+
+  test('Starter Plan respects corrected movement patterns in a three-day preview', async ({ request }) => {
+    const response = await request.post('/generate_starter_plan', {
+      data: {
+        training_days: 3, environment: 'gym', experience_level: 'intermediate', persist: false,
+        equipment_whitelist: ['Barbell', 'Dumbbells', 'Cables', 'Machine', 'Bodyweight'],
+      },
+    });
+    expect(response.status()).toBe(200);
+    const { data } = await response.json();
+    const rows = Object.values<{ exercise: string; pattern: string }[]>(data.routines).flat();
+    const holds = rows.filter(row => row.pattern === 'core_static');
+    expect(holds.length).toBeGreaterThan(0);
+    expect(holds.map(row => row.exercise)).not.toContain('Dumbbell Suitcase Crunch');
+    const patterns = new Map(Object.entries(patternChanges).map(([name, change]) => [name, change[2]]));
+    for (const row of rows) {
+      if (patterns.has(row.exercise)) expect(row.pattern, row.exercise).toBe(patterns.get(row.exercise));
+    }
   });
 
   test('generator API validates priority muscles limit', async ({ request }) => {

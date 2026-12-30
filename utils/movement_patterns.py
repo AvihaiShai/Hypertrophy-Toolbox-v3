@@ -70,12 +70,18 @@ class MovementSubpattern(str, Enum):
     TRICEP_EXTENSION = "tricep_extension"
     LATERAL_RAISE = "lateral_raise"
     REAR_DELT = "rear_delt"
+    SHOULDER_ROTATION = "shoulder_rotation"
+    FRONT_RAISE = "front_raise"
+    WRIST_CURL = "wrist_curl"
+    SHRUG = "shrug"
+    UPRIGHT_ROW = "upright_row"
     
     # Lower isolation variants
     LEG_CURL = "leg_curl"
     LEG_EXTENSION = "leg_extension"
     HIP_ABDUCTION = "hip_abduction"
     HIP_ADDUCTION = "hip_adduction"
+    HIP_EXTENSION = "hip_extension"
     CALF_RAISE = "calf_raise"
 
 

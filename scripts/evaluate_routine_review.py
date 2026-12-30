@@ -734,10 +734,12 @@ def _catalog_repairs() -> dict[str, Any]:
 def historical_rows(
     rows: Mapping[str, Mapping[str, Any]], *, upgraded: bool = False,
 ) -> dict[str, dict[str, Any]]:
-    """Undo #1072 first, then #1083. The upgraded variant retains the 11 refreshed subpatterns."""
+    """Undo #1081, #1072 and #1083. The upgraded variant retains the 11 refreshed subpatterns."""
     from scripts.catalog_labels_1072 import reference_before_labels
 
-    result = reference_before_labels(rows)
+    from scripts.catalog_patterns_1081 import reference_before_patterns
+
+    result = reference_before_labels(reference_before_patterns(rows))
     for name, repair in _catalog_repairs().items():
         for column, change in repair["columns"].items():
             if column in result[name] and not (upgraded and column == "movement_subpattern"):
@@ -773,6 +775,29 @@ def _approved_fingerprint_repair(
     return new == {**old, "fingerprints": expected}
 
 
+def _pattern_repair(name, old, new):
+    """Recognize a pattern-only edit to a first-run family member or utility exception."""
+    from scripts.catalog_patterns_1081 import PATTERNS
+
+    if name not in PATTERNS or old["exact"] or len(old["families"]) + bool(old["utility"]) != 1:
+        return False
+    pattern, sub, replacement, target = PATTERNS[name]
+    key = None
+    if old["families"]:
+        key, item = next(iter(old["families"].items()))
+        if key[:2] != (pattern, sub):
+            return False
+    else:
+        item = old["utility"]
+    fp, *extra = item["fingerprints"]
+    if extra or (fp["movement_pattern"], fp["movement_subpattern"]) != (pattern, sub):
+        return False
+    updated = {**item, "fingerprints": [{**fp, "movement_pattern": replacement, "movement_subpattern": target}]}
+    if key is not None:
+        return new == {**old, "families": {(replacement, target, key[2]): updated}}
+    return new == {**old, "utility": updated}
+
+
 def classify_changes(
     first_run: Any,
     shipped: Any,
@@ -789,6 +814,7 @@ def classify_changes(
     ``"c"``: it only lost membership of an unjudged family the owner did not accept.
     ``"b"``: it is in a registered bucket's U_b, which has at least five changed names.
     ``"e"``: only the approved #1083 fingerprints changed.
+    ``"f"``: only the approved #1081 pattern fields and family key changed.
     ``None``: no public basis.
 
     A failing staple changed only in its own exact entry is ``"d"`` even when it also erred.
@@ -818,6 +844,8 @@ def classify_changes(
         )
         if name in failed_staples and differing == ["exact"]:
             kinds[name] = "d"
+        elif _pattern_repair(name, old, new):
+            kinds[name] = "f"
         elif erred:
             kinds[name] = "a"
         elif differing and all(
@@ -1143,6 +1171,11 @@ def family_coverage(
     for family in first_run.families if first_run is not None else ():
         key = tuple(family.key)
         if key not in shipped_keys:
+            successor = next((f for f in shipped.families if f.members.keys() == family.members.keys()), None)
+            if successor is not None:
+                rows.append({"key": key, "members": len(family.members), "judged": 0,
+                             "status": f"rekeyed as {_key_text(successor.key)}"})
+                continue
             number = not_accepted.get(key)
             status = f"removed (no. {number} in the PR's family table)" if number is not None else "removed"
             rows.append({"key": key, "members": len(family.members), "judged": 0, "status": status})
@@ -1377,6 +1410,7 @@ CHANGE_BASIS = {
     "c": "removal of an unjudged family the owner did not accept",
     "d": "staple completeness correction",
     "e": "approved catalog fingerprint repair (#1083)",
+    "f": "approved movement pattern correction (#1081)",
 }
 
 

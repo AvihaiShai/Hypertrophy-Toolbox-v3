@@ -5,9 +5,9 @@ Written by `scripts/evaluate_routine_review.py evaluate`; do not edit by hand.
 ## Inputs
 
 - Labels: labels_sha256 `db4ce68d58c7233be4f2aede6cf63a56b63d72fcba7b9055c54358257ab8a4a2`, frozen on #871.
-- mapping_version: `dcbec6e92bab` (the mappings this run reviewed with).
+- mapping_version: `c78ec595599c` (the mappings this run reviewed with).
 - Blind mapping: commit `097ff04c7f3cc7ead4a4e28bcebbf9805c5beda8`, blind_mapping_version `7734a4e2f90c`.
-- Seed catalog: `data/catalog.seed.db`, sha256 `9f68a3440f828d39da9158df045df194ab5ab1ddca7a630761dbd2ffb9b10060`.
+- Seed catalog: `data/catalog.seed.db`, sha256 `0b0871e45b968c77a22ee66607c24dd526da381f53fa7ef401fe9c1da037882a`.
 - Generated plans: environment {gym, home} x training days {1-5} x experience {novice, intermediate, advanced} x goal {hypertrophy, strength, general}, each with random.seed(s) for s in {0, 1, 2}: 270 plans.
 
 ## First run
@@ -207,6 +207,7 @@ Staples that fail the completeness check (criterion 23): none.
 | Barbell Low Bar Squat - Quadriceps focused | registered pass on bucket squat |
 | Barbell Low Bar Squat - glutes focused | registered pass on bucket squat |
 | Barbell Overhead Press | evaluation-error fix |
+| Barbell Reverse Wrist Curl | approved movement pattern correction (#1081) |
 | Barbell Romanian Deadlift | registered pass on bucket hinge |
 | Barbell Row | staple completeness correction |
 | Barbell Seated Military Press | evaluation-error fix |
@@ -221,11 +222,14 @@ Staples that fail the completeness check (criterion 23): none.
 | Barbell Straight Leg Deadlift | registered pass on bucket hinge |
 | Barbell Straight-back Straight-leg Deadlift | registered pass on bucket hinge |
 | Barbell Underhand Bent over Row | registered pass on bucket horizontal_pull |
+| Barbell Upright Row | approved movement pattern correction (#1081) |
+| Barbell Wrist Curl | approved movement pattern correction (#1081) |
 | Barbell Zercher Good Morning | registered pass on bucket hinge |
 | Bench Press | approved catalog fingerprint repair (#1083) |
 | Bodyweight Assisted Chin Up | registered pass on bucket vertical_pull |
 | Bodyweight Assisted Gironda Chin Up | registered pass on bucket vertical_pull |
 | Bodyweight Assisted Pull Up | registered pass on bucket vertical_pull |
+| Bodyweight Butterfly Stretch | approved movement pattern correction (#1081) |
 | Bodyweight Kickstand Squat | registered pass on bucket squat |
 | Bodyweight Knee Plank Up Down | registered pass on bucket core_static |
 | Bodyweight Plank Up Down | registered pass on bucket core_static |
@@ -242,10 +246,12 @@ Staples that fail the completeness check (criterion 23): none.
 | Cable Low Single Arm Lateral Raise | removal of an unjudged family the owner did not accept |
 | Cable Lying Fly | removal of an unjudged family the owner did not accept |
 | Cable One Arm Straight Back Seated High Row | registered pass on bucket horizontal_pull |
+| Cable Single Arm 30 Degree Shrug | approved movement pattern correction (#1081) |
 | Cable Single Leg Laying Leg Curl | removal of an unjudged family the owner did not accept |
 | Cable Standing Shoulder Press | evaluation-error fix |
 | Cable Standing Straight Leg Glute Kickback | registered pass on bucket upper_isolation |
 | Cable Straight Back Seated Row | registered pass on bucket horizontal_pull |
+| Cable Upright Row | approved movement pattern correction (#1081) |
 | Cable Wide Grip Seated Row | registered pass on bucket horizontal_pull |
 | Cable Wide Grip Straight Back Seated Row | registered pass on bucket horizontal_pull |
 | Chest Dip | registered pass on bucket vertical_push |
@@ -272,6 +278,7 @@ Staples that fail the completeness check (criterion 23): none.
 | Dumbbell Kickstand Squat | registered pass on bucket squat |
 | Dumbbell Kneeling Single Arm Row | registered pass on bucket horizontal_pull |
 | Dumbbell Lateral Raise | removal of an unjudged family the owner did not accept |
+| Dumbbell Laying 30 Degree Shrug | approved movement pattern correction (#1081) |
 | Dumbbell Laying Incline Row | registered pass on bucket horizontal_pull |
 | Dumbbell Leg Curl | removal of an unjudged family the owner did not accept |
 | Dumbbell Lying Row | registered pass on bucket horizontal_pull |
@@ -279,8 +286,10 @@ Staples that fail the completeness check (criterion 23): none.
 | Dumbbell Preacher Curl | registered pass on bucket upper_isolation |
 | Dumbbell Press | approved catalog fingerprint repair (#1083) |
 | Dumbbell Reverse Lunge | registered pass on bucket squat |
+| Dumbbell Reverse Wrist Curl | approved movement pattern correction (#1081) |
 | Dumbbell Seated Arnold Press | evaluation-error fix |
 | Dumbbell Seated Overhead Press | evaluation-error fix |
+| Dumbbell Seated Shrug | approved movement pattern correction (#1081) |
 | Dumbbell Shoulder Press | evaluation-error fix |
 | Dumbbell Single Arm Preacher Curl | registered pass on bucket upper_isolation |
 | Dumbbell Split Squat - glutes focused | registered pass on bucket squat |
@@ -294,6 +303,7 @@ Staples that fail the completeness check (criterion 23): none.
 | Dumbbell Weighted Chin Ups | registered pass on bucket vertical_pull |
 | Dumbbell Weighted Dip - Chest focused. | registered pass on bucket vertical_push |
 | Dumbbell Weighted Dip - Triceps focused. | registered pass on bucket vertical_push |
+| Dumbbell Wrist Curl | approved movement pattern correction (#1081) |
 | Face Pull | staple completeness correction |
 | Hand Plank | registered pass on bucket core_static |
 | Hand Side Plank | registered pass on bucket core_static |
@@ -370,21 +380,25 @@ Staples that fail the completeness check (criterion 23): none.
 | upper_isolation / rear_delt / Rear-Shoulder | 3 | 0 | accepted (no. 3 in the PR's family table): “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
 | horizontal_push / (none) / Chest | 3 | 0 | accepted (no. 5 in the PR's family table): “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
 | horizontal_push / press / Triceps | 2 | 0 | accepted (no. 6 in the PR's family table): “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
-| upper_isolation / bicep_curl / Forearms | 4 | 0 | accepted (no. 7 in the PR's family table): “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
-| horizontal_pull / (none) / Traps | 3 | 0 | accepted (no. 8 in the PR's family table): “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
+| upper_isolation / wrist_curl / Forearms | 4 | 0 | pending the owner's decision |
+| upper_isolation / shrug / Traps | 3 | 0 | pending the owner's decision |
 | hinge / goodmorning / Lower Back | 4 | 0 | accepted (no. 9 in the PR's family table): “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
 | hinge / goodmorning / Hamstrings | 3 | 0 | accepted (no. 10 in the PR's family table): “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
 | squat / unilateral_squat / Quadriceps | 4 | 0 | accepted (no. 11 in the PR's family table): “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
 | upper_isolation / (none) / Triceps | 2 | 0 | accepted (no. 12 in the PR's family table): “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
-| horizontal_pull / row / Middle-Shoulder | 2 | 0 | accepted (no. 13 in the PR's family table): “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
+| upper_isolation / upright_row / Middle-Shoulder | 2 | 0 | pending the owner's decision |
 | core_dynamic / (none) / Abdominals | 7 | 0 | accepted (no. 14 in the PR's family table): “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
 | core_static / hollow / Abdominals | 3 | 0 | accepted (no. 15 in the PR's family table): “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
-| upper_isolation / tricep_extension / Glutes | 2 | 0 | accepted (no. 16 in the PR's family table): “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
+| lower_isolation / hip_extension / Glutes | 2 | 0 | pending the owner's decision |
 | lower_isolation / leg_curl / Hamstrings | 16 | 0 | removed (no. 1 in the PR's family table) |
 | upper_isolation / lateral_raise / Middle-Shoulder | 7 | 0 | removed (no. 2 in the PR's family table) |
 | horizontal_push / fly / Chest | 6 | 0 | removed (no. 4 in the PR's family table) |
+| upper_isolation / bicep_curl / Forearms | 4 | 0 | rekeyed as upper_isolation / wrist_curl / Forearms |
+| horizontal_pull / (none) / Traps | 3 | 0 | rekeyed as upper_isolation / shrug / Traps |
+| horizontal_pull / row / Middle-Shoulder | 2 | 0 | rekeyed as upper_isolation / upright_row / Middle-Shoulder |
+| upper_isolation / tricep_extension / Glutes | 2 | 0 | rekeyed as lower_isolation / hip_extension / Glutes |
 
-Families with no independently judged member that await the owner's decision: 0.
+Families with no independently judged member that await the owner's decision: 4.
 
 ## Older-catalog drift
 
@@ -392,99 +406,99 @@ Families with no independently judged member that await the owner's decision: 0.
 
 ## Generated plans
 
-Unresolved appearances 1872 and affected sets 4782 across all generated plans (criterion 27); there is no pass bar. 210 of 309 distinct generated exercises resolve through a reviewed mapping, and 141 are credited completely.
+Unresolved appearances 2268 and affected sets 5769 across all generated plans (criterion 27); there is no pass bar. 171 of 301 distinct generated exercises resolve through a reviewed mapping, and 117 are credited completely.
 
 | Environment | Days | Experience | Goal | Unresolved appearances | Affected sets |
 |---|---|---|---|---|---|
-| gym | 1 | novice | hypertrophy | 9 | 23 |
-| gym | 1 | novice | strength | 9 | 23 |
-| gym | 1 | novice | general | 9 | 23 |
-| gym | 1 | intermediate | hypertrophy | 4 | 9 |
-| gym | 1 | intermediate | strength | 4 | 9 |
-| gym | 1 | intermediate | general | 4 | 9 |
-| gym | 1 | advanced | hypertrophy | 4 | 9 |
-| gym | 1 | advanced | strength | 4 | 9 |
-| gym | 1 | advanced | general | 4 | 9 |
-| gym | 2 | novice | hypertrophy | 17 | 43 |
-| gym | 2 | novice | strength | 17 | 43 |
-| gym | 2 | novice | general | 17 | 43 |
-| gym | 2 | intermediate | hypertrophy | 15 | 39 |
-| gym | 2 | intermediate | strength | 15 | 39 |
-| gym | 2 | intermediate | general | 15 | 39 |
-| gym | 2 | advanced | hypertrophy | 15 | 39 |
-| gym | 2 | advanced | strength | 15 | 39 |
-| gym | 2 | advanced | general | 15 | 39 |
-| gym | 3 | novice | hypertrophy | 26 | 66 |
-| gym | 3 | novice | strength | 26 | 66 |
-| gym | 3 | novice | general | 26 | 66 |
-| gym | 3 | intermediate | hypertrophy | 24 | 62 |
-| gym | 3 | intermediate | strength | 24 | 62 |
-| gym | 3 | intermediate | general | 24 | 62 |
-| gym | 3 | advanced | hypertrophy | 24 | 62 |
-| gym | 3 | advanced | strength | 24 | 62 |
-| gym | 3 | advanced | general | 24 | 62 |
-| gym | 4 | novice | hypertrophy | 24 | 60 |
-| gym | 4 | novice | strength | 24 | 60 |
-| gym | 4 | novice | general | 24 | 60 |
-| gym | 4 | intermediate | hypertrophy | 21 | 54 |
-| gym | 4 | intermediate | strength | 21 | 54 |
-| gym | 4 | intermediate | general | 21 | 54 |
-| gym | 4 | advanced | hypertrophy | 21 | 54 |
-| gym | 4 | advanced | strength | 21 | 54 |
-| gym | 4 | advanced | general | 21 | 54 |
-| gym | 5 | novice | hypertrophy | 20 | 49 |
-| gym | 5 | novice | strength | 20 | 49 |
-| gym | 5 | novice | general | 20 | 49 |
-| gym | 5 | intermediate | hypertrophy | 37 | 97 |
-| gym | 5 | intermediate | strength | 37 | 97 |
-| gym | 5 | intermediate | general | 37 | 97 |
-| gym | 5 | advanced | hypertrophy | 37 | 97 |
-| gym | 5 | advanced | strength | 37 | 97 |
-| gym | 5 | advanced | general | 37 | 97 |
-| home | 1 | novice | hypertrophy | 7 | 17 |
-| home | 1 | novice | strength | 7 | 17 |
-| home | 1 | novice | general | 7 | 17 |
-| home | 1 | intermediate | hypertrophy | 7 | 17 |
-| home | 1 | intermediate | strength | 7 | 17 |
-| home | 1 | intermediate | general | 7 | 17 |
-| home | 1 | advanced | hypertrophy | 7 | 17 |
-| home | 1 | advanced | strength | 7 | 17 |
-| home | 1 | advanced | general | 7 | 17 |
-| home | 2 | novice | hypertrophy | 18 | 45 |
-| home | 2 | novice | strength | 18 | 45 |
-| home | 2 | novice | general | 18 | 45 |
-| home | 2 | intermediate | hypertrophy | 15 | 40 |
-| home | 2 | intermediate | strength | 15 | 40 |
-| home | 2 | intermediate | general | 15 | 40 |
-| home | 2 | advanced | hypertrophy | 15 | 40 |
-| home | 2 | advanced | strength | 15 | 40 |
-| home | 2 | advanced | general | 15 | 40 |
-| home | 3 | novice | hypertrophy | 28 | 68 |
-| home | 3 | novice | strength | 28 | 68 |
-| home | 3 | novice | general | 28 | 68 |
-| home | 3 | intermediate | hypertrophy | 24 | 61 |
-| home | 3 | intermediate | strength | 24 | 61 |
-| home | 3 | intermediate | general | 24 | 61 |
-| home | 3 | advanced | hypertrophy | 24 | 61 |
-| home | 3 | advanced | strength | 24 | 61 |
-| home | 3 | advanced | general | 24 | 61 |
-| home | 4 | novice | hypertrophy | 32 | 80 |
-| home | 4 | novice | strength | 32 | 80 |
-| home | 4 | novice | general | 32 | 80 |
-| home | 4 | intermediate | hypertrophy | 28 | 72 |
-| home | 4 | intermediate | strength | 28 | 72 |
-| home | 4 | intermediate | general | 28 | 72 |
-| home | 4 | advanced | hypertrophy | 28 | 72 |
-| home | 4 | advanced | strength | 28 | 72 |
-| home | 4 | advanced | general | 28 | 72 |
-| home | 5 | novice | hypertrophy | 29 | 73 |
-| home | 5 | novice | strength | 29 | 73 |
-| home | 5 | novice | general | 29 | 73 |
-| home | 5 | intermediate | hypertrophy | 32 | 84 |
-| home | 5 | intermediate | strength | 32 | 84 |
-| home | 5 | intermediate | general | 32 | 84 |
-| home | 5 | advanced | hypertrophy | 32 | 84 |
-| home | 5 | advanced | strength | 32 | 84 |
-| home | 5 | advanced | general | 32 | 84 |
+| gym | 1 | novice | hypertrophy | 10 | 26 |
+| gym | 1 | novice | strength | 10 | 26 |
+| gym | 1 | novice | general | 10 | 26 |
+| gym | 1 | intermediate | hypertrophy | 7 | 16 |
+| gym | 1 | intermediate | strength | 7 | 16 |
+| gym | 1 | intermediate | general | 7 | 16 |
+| gym | 1 | advanced | hypertrophy | 7 | 16 |
+| gym | 1 | advanced | strength | 7 | 16 |
+| gym | 1 | advanced | general | 7 | 16 |
+| gym | 2 | novice | hypertrophy | 22 | 54 |
+| gym | 2 | novice | strength | 22 | 54 |
+| gym | 2 | novice | general | 22 | 54 |
+| gym | 2 | intermediate | hypertrophy | 22 | 56 |
+| gym | 2 | intermediate | strength | 22 | 56 |
+| gym | 2 | intermediate | general | 22 | 56 |
+| gym | 2 | advanced | hypertrophy | 22 | 56 |
+| gym | 2 | advanced | strength | 22 | 56 |
+| gym | 2 | advanced | general | 22 | 56 |
+| gym | 3 | novice | hypertrophy | 32 | 80 |
+| gym | 3 | novice | strength | 32 | 80 |
+| gym | 3 | novice | general | 32 | 80 |
+| gym | 3 | intermediate | hypertrophy | 33 | 85 |
+| gym | 3 | intermediate | strength | 33 | 85 |
+| gym | 3 | intermediate | general | 33 | 85 |
+| gym | 3 | advanced | hypertrophy | 33 | 85 |
+| gym | 3 | advanced | strength | 33 | 85 |
+| gym | 3 | advanced | general | 33 | 85 |
+| gym | 4 | novice | hypertrophy | 35 | 91 |
+| gym | 4 | novice | strength | 35 | 91 |
+| gym | 4 | novice | general | 35 | 91 |
+| gym | 4 | intermediate | hypertrophy | 39 | 102 |
+| gym | 4 | intermediate | strength | 39 | 102 |
+| gym | 4 | intermediate | general | 39 | 102 |
+| gym | 4 | advanced | hypertrophy | 39 | 102 |
+| gym | 4 | advanced | strength | 39 | 102 |
+| gym | 4 | advanced | general | 39 | 102 |
+| gym | 5 | novice | hypertrophy | 31 | 79 |
+| gym | 5 | novice | strength | 31 | 79 |
+| gym | 5 | novice | general | 31 | 79 |
+| gym | 5 | intermediate | hypertrophy | 41 | 102 |
+| gym | 5 | intermediate | strength | 41 | 102 |
+| gym | 5 | intermediate | general | 41 | 102 |
+| gym | 5 | advanced | hypertrophy | 41 | 102 |
+| gym | 5 | advanced | strength | 41 | 102 |
+| gym | 5 | advanced | general | 41 | 102 |
+| home | 1 | novice | hypertrophy | 7 | 18 |
+| home | 1 | novice | strength | 7 | 18 |
+| home | 1 | novice | general | 7 | 18 |
+| home | 1 | intermediate | hypertrophy | 11 | 28 |
+| home | 1 | intermediate | strength | 11 | 28 |
+| home | 1 | intermediate | general | 11 | 28 |
+| home | 1 | advanced | hypertrophy | 11 | 28 |
+| home | 1 | advanced | strength | 11 | 28 |
+| home | 1 | advanced | general | 11 | 28 |
+| home | 2 | novice | hypertrophy | 19 | 49 |
+| home | 2 | novice | strength | 19 | 49 |
+| home | 2 | novice | general | 19 | 49 |
+| home | 2 | intermediate | hypertrophy | 17 | 44 |
+| home | 2 | intermediate | strength | 17 | 44 |
+| home | 2 | intermediate | general | 17 | 44 |
+| home | 2 | advanced | hypertrophy | 17 | 44 |
+| home | 2 | advanced | strength | 17 | 44 |
+| home | 2 | advanced | general | 17 | 44 |
+| home | 3 | novice | hypertrophy | 31 | 78 |
+| home | 3 | novice | strength | 31 | 78 |
+| home | 3 | novice | general | 31 | 78 |
+| home | 3 | intermediate | hypertrophy | 27 | 68 |
+| home | 3 | intermediate | strength | 27 | 68 |
+| home | 3 | intermediate | general | 27 | 68 |
+| home | 3 | advanced | hypertrophy | 27 | 68 |
+| home | 3 | advanced | strength | 27 | 68 |
+| home | 3 | advanced | general | 27 | 68 |
+| home | 4 | novice | hypertrophy | 29 | 73 |
+| home | 4 | novice | strength | 29 | 73 |
+| home | 4 | novice | general | 29 | 73 |
+| home | 4 | intermediate | hypertrophy | 30 | 77 |
+| home | 4 | intermediate | strength | 30 | 77 |
+| home | 4 | intermediate | general | 30 | 77 |
+| home | 4 | advanced | hypertrophy | 30 | 77 |
+| home | 4 | advanced | strength | 30 | 77 |
+| home | 4 | advanced | general | 30 | 77 |
+| home | 5 | novice | hypertrophy | 30 | 77 |
+| home | 5 | novice | strength | 30 | 77 |
+| home | 5 | novice | general | 30 | 77 |
+| home | 5 | intermediate | hypertrophy | 28 | 71 |
+| home | 5 | intermediate | strength | 28 | 71 |
+| home | 5 | intermediate | general | 28 | 71 |
+| home | 5 | advanced | hypertrophy | 28 | 71 |
+| home | 5 | advanced | strength | 28 | 71 |
+| home | 5 | advanced | general | 28 | 71 |
 
 No number in this report is computed from the owner's plan.

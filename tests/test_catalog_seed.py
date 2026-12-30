@@ -11,7 +11,7 @@ from utils.schema_registry import OWNED_TABLES_DROP_ORDER
 
 CATALOG_TABLES = {"exercises", "exercise_isolated_muscles"}
 EXPECTED_CATALOGS = {
-    "exercises": (1897, "a0f6f607c3431da6"),
+    "exercises": (1897, "b380aa992ac38335"),
     "exercise_isolated_muscles": (1597, "d25e6543f2886467"),
 }
 
@@ -145,7 +145,7 @@ def test_approved_catalog_repairs():
 
 def test_seed_uses_reviewed_muscles_difficulties_and_subpatterns():
     from tests.catalog_repairs import REPAIRS
-    from utils.movement_patterns import MovementSubpattern
+    from utils.movement_patterns import MovementPattern, MovementSubpattern
 
     allowed = {pattern.value for pattern in MovementSubpattern}
     with _connect_seed() as connection:
@@ -157,6 +157,24 @@ def test_seed_uses_reviewed_muscles_difficulties_and_subpatterns():
     assert {row[0] for row in rows if not (row[3] or "").strip()} == set(REPAIRS) - {
         "Rear Delt Fly", "Dumbbell Press", "Barbell Curl",
     }
-    assert [name for name, sub, *_ in rows if sub is not None and sub not in allowed] == []
     assert [row[0] for row in rows if not (row[2] or "").strip()] == []
     assert [row[0] for row in rows if {"Shoulders", "Back"}.intersection(row[4:])] == []
+    assert [name for name, sub, *_ in rows if sub not in allowed | {None, "unassigned"}] == []
+    with _connect_seed() as connection:
+        patterns = {p for p, in connection.execute("SELECT DISTINCT movement_pattern FROM exercises")}
+    assert patterns <= {pattern.value for pattern in MovementPattern} | {"unassigned"}
+
+
+def test_approved_movement_pattern_corrections():
+    from scripts.catalog_patterns_1081 import PATTERNS
+
+    assert len(PATTERNS) == 114
+    assert sum(old != new for old, _, new, _ in PATTERNS.values()) == 97
+    assert sum(old != new for _, old, _, new in PATTERNS.values()) == 109
+    with _connect_seed() as connection:
+        actual = {name: (pattern, sub) for name, pattern, sub in connection.execute(
+            "SELECT exercise_name, movement_pattern, movement_subpattern FROM exercises"
+        )}
+    for name, (old, sub, new, target) in PATTERNS.items():
+        assert (old, sub) != (new, target)
+        assert actual[name] == (new, target), name

@@ -28,6 +28,7 @@ import pytest
 
 import utils.config
 from scripts.catalog_labels_1072 import reference_before_labels
+from scripts.catalog_patterns_1081 import PATTERNS, reference_before_patterns
 from scripts.evaluate_routine_review import historical_rows
 from tests.routine_review_support import (
     FINGERPRINT_COLUMNS,
@@ -416,10 +417,50 @@ def test_the_shipped_utility_decisions_match_the_labels(reference_rows):
     assert {name: "excluded" if name in excluded else "counted" for name in names} == labels
 
 
-def test_only_the_nine_approved_fingerprint_sets_changed_since_5743e74b():
+def _before_1081():
+    """Reverse only approved pattern fields. Pin all other fields, roles and members."""
+    data = to_canonical(SHIPPED_MAPPINGS)
+
+    def restore(name, fingerprints):
+        pattern, sub, new, target = PATTERNS[name]
+        fp, = fingerprints
+        assert (fp["movement_pattern"], fp["movement_subpattern"]) == (new, target)
+        fp.update(movement_pattern=pattern, movement_subpattern=sub)
+        return pattern, sub
+
+    for section in ("exact", "utility_exceptions"):
+        for name in data[section].keys() & PATTERNS.keys():
+            restore(name, data[section][name]["fingerprints"])
+    for family in data["families"]:
+        members = family["members"]
+        if members.keys() & PATTERNS.keys():
+            previous, = {restore(name, fps) for name, fps in members.items()}
+            family["key"][:2] = previous
+    assert canonical_sha256(data) == "dcbec6e92babd8881276a7cd63615c2c85ab2d3cc8bad6105629588e06f42710"
+    return data
+
+
+def test_pattern_corrections_preserve_all_reviewed_credits(reference_rows, e2e_rows):
+    names = sorted(set(EXACT) | set(SHIPPED_MAPPINGS.memberships) | set(UTILITY_EXCEPTIONS))
+    assert len(set(names) & PATTERNS.keys()) == 13
+
+    def review(rows, mappings):
+        plan = [review_row(name, rows[name], row_id=i) for i, name in enumerate(names, 1)]
+        result = review_rows(plan, scope=None, mappings=mappings)
+        result.pop("mapping_version")
+        return result
+
+    original = review(reference_before_patterns(reference_rows), from_canonical(_before_1081()))
+    assert review(reference_rows, SHIPPED_MAPPINGS) == original
+    for name, (_, _, pattern, sub) in PATTERNS.items():
+        row = e2e_rows[name]
+        assert (row["movement_pattern"], row["movement_subpattern"]) == (pattern, sub), name
+
+
+def test_only_the_nine_approved_fingerprint_sets_changed_since_5743e74b_before_1081():
     # Restore the previous reference tag and compare the entire canonical mapping,
     # including every basis-d staple, independently of the evaluation classifier.
-    data = to_canonical(SHIPPED_MAPPINGS)
+    data = _before_1081()
     refreshed = {"Dumbbell Press", "Lateral Raise", "Face Pull", "Barbell Curl"}
     for name in (*STAPLES, "Barbell Curl"):
         entry = data["exact"][name]

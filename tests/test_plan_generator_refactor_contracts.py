@@ -5,12 +5,16 @@ from random import Random
 
 import pytest
 
+import utils.config
 import utils.plan_generator as plan_generator
+from scripts.catalog_patterns_1081 import PATTERNS, reference_before_patterns
+from utils.exercise_labels import MUSCLES
 from utils.movement_patterns import (
     SESSION_BLUEPRINTS,
     MovementPattern,
     MovementSubpattern,
     SlotDefinition,
+    classify_exercise,
     derive_missing_patterns,
 )
 from utils.plan_generator import (
@@ -20,6 +24,70 @@ from utils.plan_generator import (
     GeneratorConfig,
     PlanGenerator,
 )
+
+
+@pytest.mark.parametrize("name, old, new, muscle", [
+    ("Dumbbell Suitcase Crunch", "core_static", "core_dynamic", "Rectus Abdominis"),
+    ("Cable Glute Kickback", "upper_isolation", "lower_isolation", "Gluteus Maximus"),
+    ("Cable Standing Straight Leg Glute Kickback", "upper_isolation", "lower_isolation", "Gluteus Maximus"),
+    ("Cable Oblique Pushdown", "upper_isolation", "core_dynamic", "External Obliques"),
+    ("Dumbbell Lying Shoulder External Rotation", "core_dynamic", "upper_isolation", "Shoulders"),
+    ("Dumbbell Step Down", "hinge", "squat", "Gluteus Maximus"),
+    ("Bodyweight Butterfly Stretch", "horizontal_push", "unassigned", "Chest"),
+    ("Custom Bench Press", "horizontal_push", "unknown", "Chest"),
+])
+def test_stored_pattern_decides_even_when_the_name_or_muscle_disagrees(name, old, new, muscle):
+    selector = ExerciseSelector(GeneratorConfig())
+    row = {"exercise_name": name, "movement_pattern": new, "primary_muscle_group": muscle}
+    scores = {p.value: selector._score_pattern_match(row, SlotDefinition(p, "main")) for p in MovementPattern}
+    assert scores[old] == -1000
+    assert scores == {p: 100 if p == new else -1000 for p in scores}
+
+
+def test_blank_pattern_is_still_classified_on_load(exercise_factory):
+    exercise_factory("Custom Bench Press")
+    selector = ExerciseSelector(GeneratorConfig())
+    row, = selector._load_exercises()
+    assert row["movement_pattern"] == "horizontal_push"
+    assert selector._score_pattern_match(row, SlotDefinition(MovementPattern.HORIZONTAL_PUSH, "main")) == 100
+
+
+def test_catalog_slots_before_and_after_pattern_corrections(catalog_db_path, monkeypatch):
+    monkeypatch.setattr(utils.config, "DB_FILE", catalog_db_path)
+    selector = ExerciseSelector(GeneratorConfig(experience_level="advanced"))
+    catalog = {row["exercise_name"]: row for row in selector._load_exercises()}
+    slots = [SlotDefinition(p, "main") for p in MovementPattern]
+
+    def matches(row):
+        return {s.pattern.value for s in slots if selector._score_pattern_match(row, s) == 100}
+
+    for name, row in reference_before_patterns(catalog).items():
+        if selector._is_exercise_allowed(row):
+            # Reproduce the old union of stored and inferred matches on the prior seed.
+            derived, _ = classify_exercise(name, MUSCLES.display(row["primary_muscle_group"]), row["mechanic"])
+            previous = {row["movement_pattern"], derived} & set(MovementPattern)
+            assert matches(row) == previous, name
+    for name, (_, _, pattern, _) in PATTERNS.items():
+        assert matches(catalog[name]) == ({pattern} if pattern != "unassigned" else set()), name
+
+
+@pytest.mark.parametrize("environment", ["gym", "home"])
+@pytest.mark.parametrize("experience", ["novice", "intermediate", "advanced"])
+@pytest.mark.parametrize("days", range(1, 6))
+def test_every_generated_slot_uses_its_catalog_pattern(catalog_db_path, monkeypatch, environment, experience, days):
+    monkeypatch.setattr(utils.config, "DB_FILE", catalog_db_path)
+    monkeypatch.setattr(plan_generator, "random", Random(1081))
+    generator = PlanGenerator(GeneratorConfig(
+        training_days=days, environment=environment, experience_level=experience, persist=False,
+    ))
+    catalog = {row["exercise_name"]: row["movement_pattern"] for row in generator.selector._load_exercises()}
+    plan = generator.generate()
+    for name, slots in generator._get_blueprint().items():
+        rows = plan.routines[name]
+        assert [row.pattern for row in rows] == [slot.pattern.value for slot in slots]
+        assert len({row.exercise for row in rows}) == len(slots)
+        for row in rows:
+            assert catalog[row.exercise] == row.pattern, row.exercise
 
 
 def test_score_exercise_preserves_component_order_and_values(monkeypatch):
