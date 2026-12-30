@@ -20,7 +20,8 @@ import { test, expect } from './console-guard';
 import { confirmErase, eraseError, eraseModalTransition, eraseReceipt, nextDocument, openErase } from './home-fixture';
 import { renewGeneration } from './generation-client';
 import { carriesRoutine, collectConsoleUrls } from './request-privacy';
-import patternChanges from '../tests/fixtures/catalog_patterns_1081.json';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import reviewMocks from './fixtures/routine-review-mocks.json';
 import roleCells from './fixtures/exercise-role-cells.json';
 import utilityCells from './fixtures/exercise-utility-cells.json';
@@ -1378,9 +1379,12 @@ test.describe('Plan Generator v1.5.0 Features', () => {
     const holds = rows.filter(row => row.pattern === 'core_static');
     expect(holds.length).toBeGreaterThan(0);
     expect(holds.map(row => row.exercise)).not.toContain('Dumbbell Suitcase Crunch');
-    const patterns = new Map(Object.entries(patternChanges).map(([name, change]) => [name, change[2]]));
+    const changes: Record<string, [string, string | null, string, string | null]> = JSON.parse(
+      readFileSync(path.join(__dirname, '../tests/fixtures/catalog_patterns_1081.json'), 'utf8'),
+    );
     for (const row of rows) {
-      if (patterns.has(row.exercise)) expect(row.pattern, row.exercise).toBe(patterns.get(row.exercise));
+      const correction = changes[row.exercise];
+      if (correction) expect(row.pattern, row.exercise).toBe(correction[2]);
     }
   });
 
