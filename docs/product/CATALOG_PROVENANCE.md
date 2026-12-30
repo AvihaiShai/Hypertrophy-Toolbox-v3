@@ -267,8 +267,7 @@ primary muscle for 160. The other 149 hold `unassigned`. These three counts are 
 
 ## 12. Reading origin from spelling
 
-In this seed, the spelling of a value often shows where it came from. [#1072](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/1072) plans to convert
-these spellings to one form. After that conversion, this page is the only record.
+In the seed studied here, spelling often shows where a value came from. The [#1072 record](../../tests/fixtures/catalog_labels_1072.json) preserves the spellings changed after #1083.
 
 | Column | Spelling | Origin |
 |---|---|---|
@@ -336,6 +335,7 @@ One line for each change to catalog values made after this record: the date, the
 columns and the number of rows. The new seed hash goes on the same line.
 
 - 2026-12-29 · [#1083](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/1083) · [18 exercises, 70 cells](../../tests/fixtures/catalog_repairs_1083.json) across primary, secondary, tertiary and detailed muscles, utility, grips, stabilizers, synergists, force, equipment, mechanic, difficulty and movement subpattern. Three isolated-muscle pairs removed and two added. Seed SHA-256 `b47c812b3db52975fea0296220912e5c704d549cf9380f545ca53d1c8b3f693d`.
+- 2026-12-30 · [#1072](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/1072) · [1,534 cells on 778 exercises](../../tests/fixtures/catalog_labels_1072.json) across tertiary and detailed muscles, utility, force, equipment, mechanic and difficulty, plus 200 isolated-muscle keys on 196 exercises (784 exercises overall). Seed SHA-256 `9f68a3440f828d39da9158df045df194ab5ab1ddca7a630761dbd2ffb9b10060`.
 
 [c-first]: https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/commit/a578b8cc613b279b7079f5a3a330dc647c4e9144
 [c-nov1]: https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/commit/1c36376cb4f442272da9a0f1efe0119e26e1f88c

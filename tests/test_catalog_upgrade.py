@@ -448,12 +448,15 @@ class TestSchemaRegistration:
 
 
 def test_every_shipped_catalog_identity_is_pinned_in_release_order(catalog_db_path):
-    from tests.catalog_repairs import restore_previous_catalog
+    from tests.catalog_repairs import replay_labels, restore_previous_catalog
     from utils.catalog_upgrade import SHIPPED_CATALOG_HASHES, _read_seed_catalog
 
-    # Reverse #1083 and then #715, including their pairs, even in shallow CI.
+    # Reverse #1072, #1083 and then #715, including their pairs, even in shallow CI.
     seed = Path(catalog_db_path)
     current = _read_seed_catalog(seed)[2]
+    with closing(sqlite3.connect(seed)) as connection, connection:
+        replay_labels(connection, reverse=True)
+    repaired = _read_seed_catalog(seed)[2]
     with closing(sqlite3.connect(seed)) as connection, connection:
         restore_previous_catalog(connection)
     previous = _read_seed_catalog(seed)[2]
@@ -468,31 +471,34 @@ def test_every_shipped_catalog_identity_is_pinned_in_release_order(catalog_db_pa
             "WHERE exercise_name='Barbell Coan Deadlift'"
         )
     prior = _read_seed_catalog(seed)[2]
-    assert (prior, previous, current) == SHIPPED_CATALOG_HASHES == (
+    assert (prior, previous, repaired, current) == SHIPPED_CATALOG_HASHES == (
         "2a10d572a42ea92e958fca1b8b0431256ac413950ec682cfc6eb4bb86f08ac50",
         "101f498f9f3ca06c503d67d6845c96a263e370390b31e43492435d5e96053be3",
         "1e1774c45c4a1d630797798297f028ec9068d4da850db53757fe93193dac7977",
+        "0d04b4eb06b3cead9c54f868d915be1b13b7f1a7fda732d5031ba2a27028a57d",
     )
+
+
+def _catalog_and_training_rows(db):
+    return {
+        table: db.fetch_all(f"SELECT * FROM {table} ORDER BY rowid")
+        for table in ("exercises", "exercise_isolated_muscles", "user_selection", "workout_log")
+    }
 
 
 @pytest.mark.parametrize("history", ["previous", "missing", "unrecognized", "protected"])
 def test_catalog_repairs_only_refresh_subpatterns_on_recognized_upgrades(catalog_db_path, monkeypatch, history):
-    from tests.catalog_repairs import REPAIRS, restore_previous_catalog
+    from tests.catalog_repairs import REPAIRS, replay_labels, restore_previous_catalog
     from utils.catalog_upgrade import SHIPPED_CATALOG_HASHES, record_seed_publication, upgrade_protected_catalog
     from utils.database import DatabaseHandler, migration_transaction
 
     monkeypatch.setattr(utils.config, "DB_FILE", catalog_db_path)
     with migration_transaction(catalog_db_path) as db:
+        replay_labels(db.connection, reverse=True)
         restore_previous_catalog(db.connection)
     run_all_initializers(force_base=True)
     if history != "missing":
         record_seed_publication("0" * 64 if history == "unrecognized" else SHIPPED_CATALOG_HASHES[1])
-
-    def snapshot(db):
-        return {
-            table: db.fetch_all(f"SELECT * FROM {table} ORDER BY rowid")
-            for table in ("exercises", "exercise_isolated_muscles", "user_selection", "workout_log")
-        }
 
     with DatabaseHandler() as db:
         db.execute_query(
@@ -503,7 +509,7 @@ def test_catalog_repairs_only_refresh_subpatterns_on_recognized_upgrades(catalog
             "INSERT INTO workout_log (workout_plan_id, routine, exercise, planned_sets, scored_weight) "
             "SELECT id, routine, exercise, sets, weight FROM user_selection"
         )
-        expected = snapshot(db)
+        expected = _catalog_and_training_rows(db)
         receipt = db.fetch_one("SELECT * FROM catalog_version")
 
     if history == "protected":
@@ -522,10 +528,45 @@ def test_catalog_repairs_only_refresh_subpatterns_on_recognized_upgrades(catalog
         assert result.refreshed == 0
     assert result.applied == (history in {"previous", "protected"})
     with DatabaseHandler() as db:
-        assert snapshot(db) == expected
+        assert _catalog_and_training_rows(db) == expected
         current = db.fetch_one("SELECT * FROM catalog_version")
         if result.applied:
             assert current is not None
             assert current["content_hash"] == SHIPPED_CATALOG_HASHES[-1]
         else:
             assert current == receipt
+
+
+def test_start_on_previous_seed_preserves_all_labels_pairs_plan_and_log(catalog_db_path, tmp_path, monkeypatch):
+    from tests.app_factory_support import probe_env, run_python
+    from tests.catalog_repairs import replay_labels
+    from utils.catalog_upgrade import SHIPPED_CATALOG_HASHES, record_seed_publication
+    from utils.database import DatabaseHandler, migration_transaction
+
+    monkeypatch.setattr(utils.config, "DB_FILE", catalog_db_path)
+    with migration_transaction(catalog_db_path) as db:
+        replay_labels(db.connection, reverse=True)
+    run_all_initializers(force_base=True)
+    record_seed_publication(SHIPPED_CATALOG_HASHES[2])
+
+    with DatabaseHandler() as db:
+        db.execute_query(
+            "INSERT INTO user_selection (routine, exercise, sets, min_rep_range, max_rep_range, weight, exercise_order) "
+            "SELECT 'Pull', exercise_name, 3, 8, 12, 20, 1 FROM exercises WHERE equipment='Smith_Machine' LIMIT 1"
+        )
+        db.execute_query(
+            "INSERT INTO workout_log (workout_plan_id, routine, exercise, planned_sets, scored_weight) "
+            "SELECT id, routine, exercise, sets, weight FROM user_selection"
+        )
+        before = _catalog_and_training_rows(db)
+        assert len(before["user_selection"]) == len(before["workout_log"]) == 1
+
+    env = probe_env(DB_FILE=catalog_db_path, HT_RUNTIME_DIR=str(tmp_path / "runtime"),
+                    PYTHONPATH=str(Path(__file__).resolve().parents[1]))
+    for _ in range(2):
+        run_python(tmp_path, ["-c", "from utils.runtime_init import init_runtime; assert not init_runtime().seeded"], env)
+        with DatabaseHandler() as db:
+            receipt = db.fetch_one("SELECT content_hash FROM catalog_version")
+            assert receipt is not None
+            assert receipt["content_hash"] == SHIPPED_CATALOG_HASHES[3]
+            assert _catalog_and_training_rows(db) == before

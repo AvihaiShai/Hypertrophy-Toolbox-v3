@@ -193,9 +193,9 @@ def test_seed_tertiary_lower_back_picker_has_exact_catalog_members(client, catal
     with closing(sqlite3.connect(Path(catalog_db_path).as_uri() + "?mode=ro", uri=True)) as db:
         expected = sorted(
             name for name, tertiary in db.execute("SELECT exercise_name, tertiary_muscle_group FROM exercises")
-            if (tertiary or "").strip().casefold() in {"erectors", "lower back", "lowerback"}
+            if (tertiary or "").strip().casefold() in {"erector spinae", "lower back", "lowerback"}
         )
-        erectors = db.execute("SELECT COUNT(*) FROM exercises WHERE tertiary_muscle_group = 'Erectors'").fetchone()[0]
+        erectors = db.execute("SELECT COUNT(*) FROM exercises WHERE tertiary_muscle_group = 'Erector Spinae'").fetchone()[0]
     assert erectors == 73
     monkeypatch.setattr(utils.config, "DB_FILE", catalog_db_path)
     assert _picker_names(client, {"Tertiary Muscle Group": "lower-back"}) == expected
@@ -530,10 +530,13 @@ def test_calculation_labels_match_410cf9a9(catalog_db_path):
     """Pin the seed and all indexed spellings before changing picker identities."""
     import re
 
+    from tests.catalog_repairs import replay_labels
     from utils.database import DatabaseHandler
     from utils.exercise_labels import ROLE_FIELDS
 
-    with DatabaseHandler(catalog_db_path) as db:
+    # The frozen calculation index includes exact pre-#1072 spellings.
+    with DatabaseHandler(catalog_db_path) as db, db.connection:
+        replay_labels(db.connection, reverse=True)
         rows = db.fetch_all("SELECT * FROM exercises")
         pairs = db.fetch_all("SELECT muscle FROM exercise_isolated_muscles")
     roles = {row[field] for row in rows for field in ROLE_FIELDS}

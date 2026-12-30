@@ -15,8 +15,8 @@ Every test count in this repository's prose should link here rather than restate
 | Playwright tests (chromium) | **1441** |
 | Playwright spec files | **36** |
 | Required functional gate — `E2E Functional (Chromium)` | **1128** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **8407** across 212 files |
-| pytest test files (all) | **213** |
+| pytest collected nodes (deterministic subset) | **8422** across 213 files |
+| pytest test files (all) | **214** |
 | JS unit cases (Vitest) | **968** across 35 files |
 | Hard waits (lines containing waitForTimeout) | **70** across 14 files |
 
@@ -86,10 +86,11 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_braces_override_contracts.py` | 4 |
 | `tests/test_calibration_integration.py` | 29 |
 | `tests/test_catalog_invariants.py` | 2 |
-| `tests/test_catalog_readers.py` | 12 |
+| `tests/test_catalog_labels.py` | 10 |
+| `tests/test_catalog_readers.py` | 14 |
 | `tests/test_catalog_seed.py` | 6 |
 | `tests/test_catalog_seed_bootstrap.py` | 10 |
-| `tests/test_catalog_upgrade.py` | 25 |
+| `tests/test_catalog_upgrade.py` | 26 |
 | `tests/test_ci_expansion_contracts.py` | 473 |
 | `tests/test_ci_retry_report.py` | 230 |
 | `tests/test_compiled_css_drift_gate_contracts.py` | 3 |
@@ -142,7 +143,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_export_blank_rep_bounds_contract.py` | 5 |
 | `tests/test_export_blank_rep_bounds_gate0.py` | 12 |
 | `tests/test_export_weekly_summary_sheet.py` | 4 |
-| `tests/test_exports.py` | 157 |
+| `tests/test_exports.py` | 159 |
 | `tests/test_fatigue.py` | 134 |
 | `tests/test_fatigue_context.py` | 34 |
 | `tests/test_fatigue_golden.py` | 1 |
