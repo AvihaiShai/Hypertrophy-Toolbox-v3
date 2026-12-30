@@ -86,7 +86,9 @@ class TestAddExercise:
         handler = MagicMock(spec_set=["fetch_all", "fetch_one", "execute_query"])
         columns = [{"name": "exercise_order"}] if ordered else []
         handler.fetch_all.side_effect = [columns, [{"id": 7}, {"id": 31}]]
-        handler.fetch_one.side_effect = [{"count": 0}] + ([{"max_order": 4}] if ordered else []) + [{"id": 73}]
+        handler.fetch_one.side_effect = [{"count": 0}, {"id": 73}]
+        # One row added. The insert itself takes the next order number.
+        handler.execute_query.return_value = 1
         context = MagicMock()
         context.__enter__.return_value = handler
         monkeypatch.setattr("utils.exercise_manager.DatabaseHandler", lambda: context)
