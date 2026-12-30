@@ -92,6 +92,30 @@
       "owner_words": "I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.",
       "date": "2026-12-08",
       "comment_url": "https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/876#issuecomment-7532699469"
+    },
+    {
+      "key": ["upper_isolation", "wrist_curl", "Forearms"],
+      "owner_words": "I accept the four Routine Review families in PR #1114 for #1081 under their new keys, with unchanged members and credits: `upper_isolation / wrist_curl / Forearms` (4 members), `upper_isolation / shrug / Traps` (3), `upper_isolation / upright_row / Middle-Shoulder` (2) and `lower_isolation / hip_extension / Glutes` (2).",
+      "date": "2026-12-30",
+      "comment_url": "https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/1114#issuecomment-8235776845"
+    },
+    {
+      "key": ["upper_isolation", "shrug", "Traps"],
+      "owner_words": "I accept the four Routine Review families in PR #1114 for #1081 under their new keys, with unchanged members and credits: `upper_isolation / wrist_curl / Forearms` (4 members), `upper_isolation / shrug / Traps` (3), `upper_isolation / upright_row / Middle-Shoulder` (2) and `lower_isolation / hip_extension / Glutes` (2).",
+      "date": "2026-12-30",
+      "comment_url": "https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/1114#issuecomment-8235776845"
+    },
+    {
+      "key": ["upper_isolation", "upright_row", "Middle-Shoulder"],
+      "owner_words": "I accept the four Routine Review families in PR #1114 for #1081 under their new keys, with unchanged members and credits: `upper_isolation / wrist_curl / Forearms` (4 members), `upper_isolation / shrug / Traps` (3), `upper_isolation / upright_row / Middle-Shoulder` (2) and `lower_isolation / hip_extension / Glutes` (2).",
+      "date": "2026-12-30",
+      "comment_url": "https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/1114#issuecomment-8235776845"
+    },
+    {
+      "key": ["lower_isolation", "hip_extension", "Glutes"],
+      "owner_words": "I accept the four Routine Review families in PR #1114 for #1081 under their new keys, with unchanged members and credits: `upper_isolation / wrist_curl / Forearms` (4 members), `upper_isolation / shrug / Traps` (3), `upper_isolation / upright_row / Middle-Shoulder` (2) and `lower_isolation / hip_extension / Glutes` (2).",
+      "date": "2026-12-30",
+      "comment_url": "https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/1114#issuecomment-8235776845"
     }
   ],
   "not_accepted": [

@@ -380,16 +380,16 @@ Staples that fail the completeness check (criterion 23): none.
 | upper_isolation / rear_delt / Rear-Shoulder | 3 | 0 | accepted (no. 3 in the PR's family table): “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
 | horizontal_push / (none) / Chest | 3 | 0 | accepted (no. 5 in the PR's family table): “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
 | horizontal_push / press / Triceps | 2 | 0 | accepted (no. 6 in the PR's family table): “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
-| upper_isolation / wrist_curl / Forearms | 4 | 0 | pending the owner's decision |
-| upper_isolation / shrug / Traps | 3 | 0 | pending the owner's decision |
+| upper_isolation / wrist_curl / Forearms | 4 | 0 | accepted: “I accept the four Routine Review families in PR #1114 for #1081 under their new keys, with unchanged members and credits: `upper_isolation / wrist_curl / Forearms` (4 members), `upper_isolation / shrug / Traps` (3), `upper_isolation / upright_row / Middle-Shoulder` (2) and `lower_isolation / hip_extension / Glutes` (2).” (2026-12-30) |
+| upper_isolation / shrug / Traps | 3 | 0 | accepted: “I accept the four Routine Review families in PR #1114 for #1081 under their new keys, with unchanged members and credits: `upper_isolation / wrist_curl / Forearms` (4 members), `upper_isolation / shrug / Traps` (3), `upper_isolation / upright_row / Middle-Shoulder` (2) and `lower_isolation / hip_extension / Glutes` (2).” (2026-12-30) |
 | hinge / goodmorning / Lower Back | 4 | 0 | accepted (no. 9 in the PR's family table): “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
 | hinge / goodmorning / Hamstrings | 3 | 0 | accepted (no. 10 in the PR's family table): “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
 | squat / unilateral_squat / Quadriceps | 4 | 0 | accepted (no. 11 in the PR's family table): “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
 | upper_isolation / (none) / Triceps | 2 | 0 | accepted (no. 12 in the PR's family table): “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
-| upper_isolation / upright_row / Middle-Shoulder | 2 | 0 | pending the owner's decision |
+| upper_isolation / upright_row / Middle-Shoulder | 2 | 0 | accepted: “I accept the four Routine Review families in PR #1114 for #1081 under their new keys, with unchanged members and credits: `upper_isolation / wrist_curl / Forearms` (4 members), `upper_isolation / shrug / Traps` (3), `upper_isolation / upright_row / Middle-Shoulder` (2) and `lower_isolation / hip_extension / Glutes` (2).” (2026-12-30) |
 | core_dynamic / (none) / Abdominals | 7 | 0 | accepted (no. 14 in the PR's family table): “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
 | core_static / hollow / Abdominals | 3 | 0 | accepted (no. 15 in the PR's family table): “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
-| lower_isolation / hip_extension / Glutes | 2 | 0 | pending the owner's decision |
+| lower_isolation / hip_extension / Glutes | 2 | 0 | accepted: “I accept the four Routine Review families in PR #1114 for #1081 under their new keys, with unchanged members and credits: `upper_isolation / wrist_curl / Forearms` (4 members), `upper_isolation / shrug / Traps` (3), `upper_isolation / upright_row / Middle-Shoulder` (2) and `lower_isolation / hip_extension / Glutes` (2).” (2026-12-30) |
 | lower_isolation / leg_curl / Hamstrings | 16 | 0 | removed (no. 1 in the PR's family table) |
 | upper_isolation / lateral_raise / Middle-Shoulder | 7 | 0 | removed (no. 2 in the PR's family table) |
 | horizontal_push / fly / Chest | 6 | 0 | removed (no. 4 in the PR's family table) |
@@ -398,7 +398,7 @@ Staples that fail the completeness check (criterion 23): none.
 | horizontal_pull / row / Middle-Shoulder | 2 | 0 | rekeyed as upper_isolation / upright_row / Middle-Shoulder |
 | upper_isolation / tricep_extension / Glutes | 2 | 0 | rekeyed as lower_isolation / hip_extension / Glutes |
 
-Families with no independently judged member that await the owner's decision: 4.
+Families with no independently judged member that await the owner's decision: 0.
 
 ## Older-catalog drift
 
