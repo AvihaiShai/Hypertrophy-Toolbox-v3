@@ -7,6 +7,7 @@ import { imperial, setMeasurement, weightText } from './measurement-units.js';
 import { showToast } from './toast.js';
 import { api } from './fetch-wrapper.js';
 import { saveWorkoutControls } from './workout-controls-persistence.js';
+import { addWarningRemaining } from './workout-plan-events.js';
 import {
     computeNudgedValue,
     estimateProvenanceLabel,
@@ -108,6 +109,57 @@ export function initializeWeightDirtyTracking() {
     document.addEventListener('measurements:changed', refreshEstimateTrace);
 }
 
+// Exercises whose default weight is not the generic one, embedded in the page by
+// the server, which owns the equipment policy (#1076). Weights are in kg.
+let defaultWeights = null;
+
+function readDefaultWeights() {
+    try {
+        const parsed = JSON.parse(document.getElementById('exercise-default-weights').textContent);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+    } catch {
+        // Without a usable block every exercise keeps the generic default.
+    }
+    return {};
+}
+
+function defaultWeightEntry(exercise) {
+    defaultWeights ??= readDefaultWeights();
+    if (!Object.hasOwn(defaultWeights, exercise)) return null;
+    const entry = defaultWeights[exercise];
+    return Number.isFinite(entry?.weight) && entry.weight >= 0 ? entry : null;
+}
+
+// A hidden aria-describedby target is still announced, so a hint is listed only
+// while it is shown.
+function showWeightHint(id, visible) {
+    const hint = document.getElementById(id);
+    if (!hint) return;
+    hint.hidden = !visible;
+    const weight = document.getElementById('weight');
+    if (!weight) return;
+    const ids = (weight.getAttribute('aria-describedby') || '').split(/\s+/).filter(other => other && other !== id);
+    if (visible) ids.push(id);
+    if (ids.length) weight.setAttribute('aria-describedby', ids.join(' '));
+    else weight.removeAttribute('aria-describedby');
+}
+
+/** Show "(added load)" while the selected exercise is listed with that hint. */
+export function syncAddedLoadHint() {
+    const exercise = document.getElementById('exercise')?.value || '';
+    const visible = defaultWeightEntry(exercise)?.hint === 'added_load';
+    // The previous exercise's "(per hand)" would stay until the new estimate lands.
+    if (visible) showWeightHint('weight-hand-hint', false);
+    showWeightHint('weight-load-hint', visible);
+}
+
+export function initializeAddedLoadHint() {
+    syncAddedLoadHint();
+    const exercise = document.getElementById('exercise');
+    // A filter rebuild can drop the selection without a change event.
+    if (exercise) new MutationObserver(syncAddedLoadHint).observe(exercise, { childList: true });
+}
+
 function applyEstimateToWorkoutControls(estimate, applyEffort, canWriteCount = writeEveryCount) {
     const resolved = resolveProfileEstimate(estimate);
     if (!weightUserDirty) {
@@ -129,10 +181,7 @@ function applyEstimateToWorkoutControls(estimate, applyEffort, canWriteCount = w
     updateLearnedBadge(resolved);
     updateFatigueContextChip(resolved);
 
-    const handHint = document.getElementById('weight-hand-hint');
-    if (handHint) {
-        handHint.hidden = !resolved.is_dumbbell;
-    }
+    showWeightHint('weight-hand-hint', Boolean(resolved.is_dumbbell));
 
     updateEstimateTraceUI(resolved);
 
@@ -187,10 +236,9 @@ export function neutralizeEstimateState() {
         chip.removeAttribute('title');
     }
 
-    const handHint = document.getElementById('weight-hand-hint');
-    if (handHint) {
-        handHint.hidden = true;
-    }
+    // "(added load)" stays: it follows the selection, and this also runs after a
+    // successful Add, while the exercise is still selected (#1076).
+    showWeightHint('weight-hand-hint', false);
 
     // The learned Apply/Keep/Reset row and the ± nudge / Reset-to-suggestion row
     // are rendered INSIDE the trace container. Clearing + hiding it (and hiding
@@ -373,7 +421,8 @@ async function refreshEstimateTrace() {
         const response = await api.get(`/api/user_profile/estimate?exercise=${encodeURIComponent(exercise)}`,
             { showLoading: false, showErrorToast: false, retries: 0 });
         if (!isCurrent()) return;
-        latestTracePayload = resolveProfileEstimate(response.data || response);
+        // "Reset to suggestion" writes this payload's weight into the controls.
+        latestTracePayload = resolveProfileEstimate(readEstimate(defaultWeightEntry(exercise), response));
         if (!latestTracePayload.trace?.steps?.length) updateEstimateTraceUI(null);
         else if (!container.hidden) renderEstimateTrace(latestTracePayload);
     } catch {
@@ -661,6 +710,39 @@ export function bindEstimateTraceToggle() {
     });
 }
 
+const ESTIMATE_FAILED = 'Suggested values could not be loaded. Default values are shown. Check them before adding.';
+
+// workout-plan-add-exercise.js imports this module, so it registers the check here.
+let addIsWaiting = () => false;
+
+export function setWaitingAddProbe(probe) {
+    addIsWaiting = probe;
+}
+
+// The page has one toast. A message that a waiting Add saved nothing keeps its
+// time on screen, and this warning follows it if it still applies.
+function warnEstimateFailed(isCurrent) {
+    if (!isCurrent()) return;
+    const remaining = addWarningRemaining();
+    if (remaining > 0) setTimeout(warnEstimateFailed, remaining, isCurrent);
+    else showToast('warning', ESTIMATE_FAILED);
+}
+
+// The server answers 200 with the generic default when it failed before reading
+// the catalog row. For a listed exercise that weight is known to be wrong.
+function missedDefaultWeight(entry, estimate) {
+    return Boolean(entry) && estimate.source === 'default' && estimate.reason === 'default_missing'
+        && estimate.weight !== entry.weight;
+}
+
+// Every reader of the estimate endpoint takes its reply through here, so such a
+// reply fails like a rejected request and its weight is never kept or applied.
+function readEstimate(entry, response) {
+    const estimate = response.data || response;
+    if (missedDefaultWeight(entry, estimate)) throw new Error('The exercise was not read.');
+    return estimate;
+}
+
 /**
  * Readiness marker: present on <html> while an estimate is in flight and may
  * still write the six Workout Controls.
@@ -698,6 +780,7 @@ async function requestEstimate(guard, canWriteCount = writeEveryCount) {
     openPendingEstimate();
     updateEstimateTraceUI(null);
     document.documentElement.setAttribute(CONTROLS_BUSY_ATTR, '1');
+    const defaultEntry = defaultWeightEntry(exerciseName);
     // A reply for a selection that is gone writes nothing and counts as cancelled.
     let outcome = 'cancelled';
     try {
@@ -706,14 +789,16 @@ async function requestEstimate(guard, canWriteCount = writeEveryCount) {
             { showLoading: false, showErrorToast: false, retries: 0 }
         );
         if (isCurrent()) {
-            applyEstimateToWorkoutControls(response.data || response, guard(), canWriteCount);
+            applyEstimateToWorkoutControls(readEstimate(defaultEntry, response), guard(), canWriteCount);
             outcome = 'applied';
         }
     } catch (error) {
         if (!isCurrent()) return;
         console.warn('Unable to apply user profile estimate:', error);
-        applyEstimateToWorkoutControls(null, guard(), canWriteCount);
+        applyEstimateToWorkoutControls(defaultEntry && { weight: defaultEntry.weight }, guard(), canWriteCount);
         outcome = 'failed';
+        // A waiting Add reports the failure in its own message (#1097).
+        if (!addIsWaiting()) warnEstimateFailed(isCurrent);
     } finally {
         // Only the request version decides, so a dropped selection cannot strand
         // the marker or a waiting Add.

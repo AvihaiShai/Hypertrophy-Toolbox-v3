@@ -276,7 +276,7 @@ Strict order; first source that yields a result wins.
    - `target_1rm = reference_1rm × TIER_RATIOS[tier] × cross_fallback_factor_if_applicable`
    - `working_weight = round_weight(target_1rm × preset['pct_1rm'], equipment, tier)`
    - Return `{weight: working_weight, sets: 3, min_rep, max_rep, rir, rpe, source: 'profile', reason: 'profile'}` (or `reason: 'profile_cross'` when a cross-muscle fallback supplied the reference lift).
-3. **Hardcoded defaults** — `{weight: 25, sets: 3, min_rep: 6, max_rep: 8, rir: 3, rpe: 7.0, source: 'default', reason: 'default_no_reference'}`. Mirrors the current hardcoded HTML defaults at [templates/workout_plan.html:69-113](../../templates/workout_plan.html#L69-L113).
+3. **Hardcoded defaults** — `{weight: 25, sets: 3, min_rep: 6, max_rep: 8, rir: 3, rpe: 7.0, source: 'default', reason: 'default_no_reference'}`. A Bodyweight exercise gets `weight: 0`, its added load, from `EQUIPMENT_DEFAULT_RULES` (#1076). Mirrors the current hardcoded HTML defaults at [templates/workout_plan.html:69-113](../../templates/workout_plan.html#L69-L113).
 
 **`source` field is required on every return.** UI uses it to render the provenance caption.
 

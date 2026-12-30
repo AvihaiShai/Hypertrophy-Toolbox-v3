@@ -72,7 +72,8 @@ beforeEach(async () => {
     document.body.innerHTML = `
         <main id="workout">
             <input type="hidden" id="routine" value="A">
-            <select id="exercise"><option>Squat</option><option>Curl</option></select>
+            <select id="exercise"><option>Squat</option><option>Curl</option><option>Push Up</option></select>
+            <label for="weight">Weight<small id="weight-hand-hint" class="weight-hand-hint" hidden> (per hand)</small><small id="weight-load-hint" class="weight-hand-hint" hidden> (added load)</small></label>
             <input type="number" id="weight" data-measurement="weight" min="0" step="any" value="25">
             <input type="number" id="sets" min="1" value="3">
             <input type="number" id="rir" min="0" max="10" step="1" value="3">
@@ -96,7 +97,8 @@ beforeEach(async () => {
             <input type="checkbox" id="gen-no-deadlift">
             <input type="checkbox" class="equipment-check" value="Barbell" checked>
             <button type="button" id="generatePlanSubmit">Generate Plan</button>
-        </div>`;
+        </div>
+        <script type="application/json" id="exercise-default-weights">{"Push Up": {"weight": 0.0, "hint": "added_load"}}</script>`;
     // app.js puts clearWorkoutPlan and generateStarterPlan on window, where the
     // template's onclick attributes find them.
     await import('../../app.js');
@@ -398,4 +400,177 @@ it('announces only an overwrite, at dispatch, and sends no finish for a refused 
     await Promise.all([append, overwrite]);
     expect(posts()).toEqual([STARTER, STARTER]);
     expect(tab.notices).toMatchObject([{ phase: 'started', action: 'Starter Plan with Overwrite' }]);
+});
+
+// Issue #1076. A failed estimate shows its own warning. It must not replace the
+// sentence that says the waiting exercise was not added.
+const LOADING_FAILED = 'Suggested values could not be loaded. Default values are shown. Check them before adding.';
+const DEFAULTS = { weight: 25, sets: 3, min_rep: 6, max_rep: 8, rir: 3, rpe: 7 };
+const STORED = 'hypertrophy_workout_controls_v1';
+const lastToast = () => showToast.mock.calls.at(-1);
+const failedWarnings = () => showToast.mock.calls.filter(([, message]) => message === LOADING_FAILED);
+
+async function failClearPlan({ replies }) {
+    const clearing = window.clearWorkoutPlan();
+    replies[CLEAR].reject({ code: 'CLEAR_FAILED', message: 'Boom' });
+    await clearing;
+}
+
+async function finishStarterPlan({ replies }) {
+    const generating = window.generateStarterPlan();
+    replies[STARTER].resolve(GENERATED);
+    await generating;
+}
+
+async function failStarterPlan({ replies }) {
+    const generating = window.generateStarterPlan();
+    replies[STARTER].reject({ code: 'INTERNAL_ERROR', message: 'Boom' });
+    await generating;
+}
+
+const startElsewhere = () => otherTab().send('started');
+
+async function finishElsewhere() {
+    const tab = otherTab();
+    tab.send('started');
+    // The first message's own time is over, so only the second one can hold.
+    await vi.advanceTimersByTimeAsync(5000);
+    tab.send('finished');
+}
+
+async function returnToHiddenTab() {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    otherTab().send('started');
+    await vi.advanceTimersByTimeAsync(5000);
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event('visibilitychange'));
+}
+
+const REPLACEMENTS = [
+    ['Clear Plan fails', failClearPlan, [NOT_ADDED + 'Unable to clear workout plan: Boom', true], [CLEAR]],
+    ['a Starter Plan is generated', finishStarterPlan, ['success', NOT_ADDED + GENERATED_MESSAGE], [STARTER]],
+    ['a Starter Plan fails', failStarterPlan, ['error', NOT_ADDED + 'Boom'], [STARTER]],
+    ['another tab starts a replacement', startElsewhere, ['warning', NOT_ADDED + 'Clear Plan started in another tab.'], []],
+    ['another tab finishes a replacement', finishElsewhere,
+        ['warning', NOT_ADDED + 'Clear Plan finished in another tab. The list is reloading.'], []],
+    ['the user returns to a hidden tab', returnToHiddenTab, ['warning', NOT_ADDED + 'Clear Plan started in another tab.'], []],
+];
+
+/** End a waiting Add with a replacement, then fail its estimate one second later. */
+async function failAfterReplacement(replace, message, sent) {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    const request = addWhileEstimateIsHeld();
+    await replace(request);
+    expect(lastToast()).toEqual(message);
+    await vi.advanceTimersByTimeAsync(1000);
+    request.estimate.reject(new Error('offline'));
+    await flush();
+    expect(posts()).toEqual(sent);
+    expect(displayed()).toEqual(DEFAULTS);
+    expect(lastToast()).toEqual(message);
+}
+
+it.each(REPLACEMENTS)('keeps the not-added sentence on screen before the failed-estimate warning when %s', async (_, replace, message, sent) => {
+    await failAfterReplacement(replace, message, sent);
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(lastToast()).toEqual(message);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(lastToast()).toEqual(['warning', LOADING_FAILED]);
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(failedWarnings()).toHaveLength(1);
+    expect(posts()).toEqual(sent);
+});
+
+it.each(REPLACEMENTS)('drops the failed-estimate warning when %s and another exercise is then selected', async (_, replace, message, sent) => {
+    await failAfterReplacement(replace, message, sent);
+    api.get.mockImplementation(() => new Promise(() => {}));
+    el('exercise').value = 'Push Up';
+    el('exercise').dispatchEvent(new Event('change', { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(failedWarnings()).toEqual([]);
+    expect(posts()).toEqual(sent);
+});
+
+it('never shows the failed-estimate warning after a successful Clear Plan ended the waiting Add', async () => {
+    const { estimate, replies } = addWhileEstimateIsHeld();
+    const clearing = window.clearWorkoutPlan();
+    replies[CLEAR].resolve({ message: 'Cleared' });
+    await clearing;
+    estimate.reject(new Error('offline'));
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(lastToast()).toEqual([NOT_ADDED + 'Cleared']);
+    expect(failedWarnings()).toEqual([]);
+    expect(posts()).toEqual([CLEAR]);
+});
+
+/** Select the Bodyweight exercise and let its zero-weight estimate land. */
+async function selectPushUp() {
+    api.get.mockImplementation(url => Promise.resolve({
+        data: String(url).startsWith(ESTIMATE) ? { ...DEFAULTS, weight: 0, source: 'default', reason: 'default_no_reference' } : [],
+    }));
+    el('exercise').value = 'Push Up';
+    el('exercise').dispatchEvent(new Event('change', { bubbles: true }));
+    await flush();
+    expect(el('weight').value).toBe('0');
+}
+
+it('clears the exercise after a successful Clear Plan, so the next Add cannot save 25 kg for it', async () => {
+    await selectPushUp();
+    expect(sessionStorage.getItem(STORED)).not.toBeNull();
+    api.post.mockResolvedValue({ message: 'Cleared' });
+    await window.clearWorkoutPlan();
+    addButton().click();
+    await flush();
+    expect(posts()).toEqual([CLEAR]);
+    expect(lastToast()).toEqual(['Please select: Exercise', true]);
+    expect(el('exercise').value).toBe('');
+    expect(el('exercise').selectedOptions[0].textContent).toBe('Select Exercise');
+    expect(el('routine').value).toBe('A');
+    expect(displayed()).toEqual(DEFAULTS);
+    expect(sessionStorage.getItem(STORED)).toBeNull();
+    expect(el('weight-load-hint').hidden).toBe(true);
+    expect(el('weight').hasAttribute('aria-describedby')).toBe(false);
+    await selectPushUp();
+    expect(el('weight-load-hint').hidden).toBe(false);
+    addButton().click();
+    expect(api.post).toHaveBeenLastCalledWith(ADD, expect.objectContaining({ exercise: 'Push Up', weight: 0 }), expect.anything());
+});
+
+it.each([
+    ['has no empty option', '', 1],
+    ['has only a disabled empty option', '<option value="" disabled>Choose</option>', 1],
+    ['already has an empty option', '<option value="">Select Exercise</option>', 0],
+])('offers one enabled empty choice after Clear Plan when the exercise list %s', async (_, first, prepended) => {
+    el('exercise').insertAdjacentHTML('afterbegin', first);
+    const before = el('exercise').options.length;
+    await selectPushUp();
+    api.post.mockResolvedValue({ message: 'Cleared' });
+    await window.clearWorkoutPlan();
+    await window.clearWorkoutPlan();
+    const empty = [...el('exercise').options].filter(option => option.value === '' && !option.disabled);
+    expect(empty).toHaveLength(1);
+    expect(empty[0]).toBe(el('exercise').options[0]);
+    expect(empty[0].textContent).toBe('Select Exercise');
+    expect(el('exercise').options).toHaveLength(before + prepended);
+    expect(el('exercise').selectedIndex).toBe(0);
+});
+
+it('leaves the selection, the controls, the stored record and the hint alone when Clear Plan fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await selectPushUp();
+    el('weight').value = '12';
+    el('weight').dispatchEvent(new Event('input', { bubbles: true }));
+    const state = () => ({
+        exercise: el('exercise').value, list: el('exercise').innerHTML, routine: el('routine').value,
+        controls: displayed(), record: sessionStorage.getItem(STORED),
+        hint: el('weight-load-hint').hidden, describedBy: el('weight').getAttribute('aria-describedby'),
+    });
+    const before = state();
+    expect(before).toMatchObject({ exercise: 'Push Up', controls: { weight: 12 }, hint: false });
+    api.post.mockRejectedValue({ code: 'CLEAR_FAILED', message: 'Boom' });
+    await window.clearWorkoutPlan();
+    await flush();
+    expect(state()).toEqual(before);
 });

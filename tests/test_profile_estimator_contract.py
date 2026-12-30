@@ -41,6 +41,7 @@ SUPPORTED_ESTIMATOR_EXPORTS = {
     "coverage_donut",
     "epley_1rm",
     "estimate_for_exercise",
+    "exercise_default_weights",
     "lift_basis",
     "match_direct_lift_key",
     "muscle_coverage_state",

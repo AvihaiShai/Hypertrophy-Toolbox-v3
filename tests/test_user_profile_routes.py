@@ -713,6 +713,43 @@ def test_estimate_endpoint_returns_default_for_missing_exercise(client, clean_db
     assert payload["data"]["reason"] == "default_missing"
 
 
+ESTIMATE_KEYS = {
+    "weight", "sets", "min_rep", "max_rep", "rir", "rpe", "source", "reason", "is_dumbbell", "trace",
+}
+
+
+def _estimate_data(client, exercise):
+    response = client.get(
+        "/api/user_profile/estimate", query_string={"exercise": exercise}, headers=XHR_HEADERS
+    )
+    assert response.status_code == 200
+    payload = response.get_json()
+    assert_success(payload)
+    return payload["data"]
+
+
+def test_estimate_endpoint_defaults_bodyweight_to_no_added_weight(client, clean_db, exercise_factory):
+    """#1076: only the weight differs from another exercise's default. The reply keeps its keys."""
+    bodyweight = _estimate_data(client, exercise_factory("Incline Push Up", equipment="Bodyweight"))
+    barbell = _estimate_data(client, exercise_factory("Barbell Squat", equipment="Barbell"))
+
+    assert bodyweight["weight"] == 0
+    assert barbell["weight"] == 25.0
+    for data in (bodyweight, barbell):
+        assert (data["source"], data["reason"]) == ("default", "default_no_reference")
+        assert (data["sets"], data["min_rep"], data["max_rep"], data["rir"], data["rpe"]) == (3, 6, 8, 3, 7)
+        # The advisory block is added only when its own setting is on.
+        assert set(data) - {"fatigue_context"} == ESTIMATE_KEYS
+    assert set(bodyweight) == set(barbell)
+
+
+def test_estimate_endpoint_keeps_the_generic_default_for_excluded_equipment(client, clean_db, exercise_factory):
+    data = _estimate_data(client, exercise_factory("TRX Row", equipment="Trx"))
+
+    assert (data["source"], data["reason"]) == ("default", "default_excluded")
+    assert data["weight"] == 25.0
+
+
 # Issue #17 — Deliverable C — accuracy band rendered in the page context.
 
 

@@ -19,11 +19,13 @@ import {
     applyUserProfileEstimateForSelectedExercise,
     bindEstimateTraceToggle,
     guardEffortDraft,
+    initializeAddedLoadHint,
     initializeWeightDirtyTracking,
     markCountEdited,
     markEffortEdited,
     neutralizeEstimateState,
     resetWeightUserDirty,
+    syncAddedLoadHint,
 } from './workout-plan-estimates.js';
 import {
     configureExecutionStyle,
@@ -45,7 +47,12 @@ import {
     updateSupersetActionButtons,
 } from './workout-plan-supersets.js';
 import { initializeWorkoutPlanMedia } from './workout-plan-media.js';
-import { listenForPlanReplacements, notifyPlanViewChange, warnAndReloadPlan } from './workout-plan-events.js';
+import {
+    holdAddWarning,
+    listenForPlanReplacements,
+    notifyPlanViewChange,
+    warnAndReloadPlan,
+} from './workout-plan-events.js';
 import {
     applyWorkoutControlDefaults,
     beginHydration,
@@ -252,6 +259,8 @@ function handleExerciseSelection() {
 
     exerciseSelect.addEventListener('change', (e) => {
         const selectedExercise = e.target.value;
+        // The hint follows the selection, empty or not, and not the estimate (#1076).
+        syncAddedLoadHint();
 
         // KI-005 criterion 5 (OWNER-4 ruling): an EMPTY selection must not touch
         // the six Workout Controls AT ALL. Clearing the dropdown is not a
@@ -447,14 +456,33 @@ function initializeWorkoutControlsPersistence() {
     });
 }
 
+/** Select "Select Exercise", as Clear Filters does (filters.js clearFilters()). */
+function clearExerciseSelection() {
+    const exerciseSelect = document.getElementById('exercise');
+    if (!exerciseSelect) return;
+    // The template renders the list without an empty option.
+    if (![...exerciseSelect.options].some(option => option.value === '' && !option.disabled)) {
+        const placeholder = document.createElement('option');
+        placeholder.value = '';
+        placeholder.textContent = 'Select Exercise';
+        exerciseSelect.prepend(placeholder);
+    }
+    exerciseSelect.value = '';
+    exerciseSelect.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
 /**
  * KI-005 criterion 4 (AR-2 / OWNER-1.4) — reset the six controls to the pinned
  * template defaults and drop the stored record. Exported for `clearWorkoutPlan()`.
+ *
+ * The exercise is cleared first (#1076): left selected, it would keep the generic
+ * 25 kg, and the next Add would save that for a Bodyweight exercise.
  *
  * The DOM reset runs under suppression, and the key is removed LAST so it is
  * left ABSENT rather than immediately re-saved as defaults.
  */
 export function resetWorkoutControlsToDefaults() {
+    clearExerciseSelection();
     neutralizeEstimateState();
     withHydrationSuppressed(() => {
         applyWorkoutControlDefaults();
@@ -468,6 +496,7 @@ function initializePlanReplacementNotices() {
     document.addEventListener('visibilitychange', () => {
         if (document.hidden || !hiddenWarning) return;
         showToast('warning', hiddenWarning.message);
+        if (hiddenWarning.note) holdAddWarning();
         hiddenWarning = null;
     });
 
@@ -492,6 +521,8 @@ function initializePlanReplacementNotices() {
                 : `${action} finished in another tab. The list is reloading.`);
             warnAndReloadPlan(fetchWorkoutPlan, message, 'plan-replaced');
         }
+        // A late estimate failure must not replace the note (#1076).
+        if (note) holdAddWarning();
         if (document.hidden) hiddenWarning = { message, note };
     });
 }
@@ -542,6 +573,7 @@ export function initializeWorkoutPlanHandlers() {
 
     // Handle exercise selection changes
     handleExerciseSelection();
+    initializeAddedLoadHint();
     
     // Handle routine selection changes
     handleRoutineSelection();

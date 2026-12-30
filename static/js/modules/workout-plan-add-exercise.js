@@ -22,6 +22,7 @@ import {
     guardEstimateStart,
     neutralizeEstimateState,
     pendingEstimateOutcome,
+    setWaitingAddProbe,
 } from './workout-plan-estimates.js';
 import { workoutPlanState } from './workout-plan-state.js';
 import { WORKOUT_CONTROL_DEFAULTS, WORKOUT_CONTROL_IDS } from './workout-controls-persistence.js';
@@ -287,8 +288,8 @@ function noteWaitingEdit() {
     if (waitingAdd) waitingAdd.edited = true;
 }
 
-// toast.js shows a message for this long unless a caller asks otherwise.
-const WARNING_SHOWN_MS = 3000;
+// While an Add waits, its own message reports a failed estimate (#1076).
+setWaitingAddProbe(() => waitingAdd !== null);
 
 function releaseWaitingAdd(message) {
     for (const id of ADD_SELECTION_IDS) {
@@ -301,7 +302,7 @@ function releaseWaitingAdd(message) {
     setAddExerciseButtonLoading(false);
     if (message) {
         showToast('warning', message);
-        holdAddWarning(WARNING_SHOWN_MS);
+        holdAddWarning();
     }
 }
 
@@ -314,7 +315,8 @@ const WAITING_ADD_ENDED = 'The exercise waiting to be added was not added. ';
  * keep it on its side of that request. Sent later, it would put a row into the
  * cleared or newly generated plan. No message is shown here: the caller puts
  * the returned sentence in front of its own result message, so the page's one
- * toast says both.
+ * toast says both, and then calls holdAddWarning(), so a late estimate failure
+ * does not replace that toast (#1076).
  * @returns {string} that sentence, or '' when no Add was waiting
  */
 export function endWaitingAdd() {
