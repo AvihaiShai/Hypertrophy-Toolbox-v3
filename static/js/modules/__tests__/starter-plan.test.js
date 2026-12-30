@@ -9,6 +9,7 @@ vi.mock('../navbar-enhancements.js', () => ({ initializeNavbarEnhancements: vi.f
 vi.mock('../workout-dropdowns.js', () => ({ initializeWorkoutDropdowns: vi.fn() }));
 
 beforeEach(async () => {
+    vi.clearAllMocks();
     vi.resetModules();
     sessionStorage.clear();
     localStorage.clear();
@@ -28,6 +29,14 @@ beforeEach(async () => {
 });
 
 afterEach(() => vi.restoreAllMocks());
+
+it('sends only the existing no_overhead_press key for No Overhead Movements', async () => {
+    document.getElementById('gen-no-overhead').checked = true;
+    postPlanEdit.mockResolvedValueOnce({ data: { persisted: false } });
+    await window.generateStarterPlan();
+    expect(postPlanEdit).toHaveBeenCalledExactlyOnceWith('/generate_starter_plan',
+        expect.objectContaining({ movement_restrictions: { no_overhead_press: true } }), expect.any(Object));
+});
 
 it('asks the user to check the plan after an unconfirmed Starter Plan write', async () => {
     postPlanEdit.mockRejectedValueOnce({ code: 'NETWORK_ERROR' });

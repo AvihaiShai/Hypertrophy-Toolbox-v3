@@ -323,16 +323,17 @@
                         </div>
                         <div class="col-xl-2 col-lg-4 col-md-6">
                             <span class="ui-modal__caption mb-1">Options</span>
-                            <div class="d-flex flex-wrap gap-2">
-                                <div class="form-check form-check-inline mb-0">
+                            <div class="row gx-0">
+                                <div class="form-check form-check-inline col-xl-auto mb-0">
                                     <input class="form-check-input" type="checkbox" id="gen-overwrite" checked>
                                     <label class="form-check-label small" for="gen-overwrite">Overwrite</label>
                                 </div>
-                                <div class="form-check form-check-inline mb-0">
-                                    <input class="form-check-input" type="checkbox" id="gen-no-overhead">
-                                    <label class="form-check-label small text-nowrap" for="gen-no-overhead">No Overhead Press</label>
+                                <div class="form-check form-check-inline col-xl-6 mb-0">
+                                    <input class="form-check-input" type="checkbox" id="gen-no-overhead" aria-describedby="gen-no-overhead-help">
+                                    <label class="form-check-label small" for="gen-no-overhead">No Overhead Movements</label>
+                                    <p id="gen-no-overhead-help" class="form-text ui-modal__caption">Excludes overhead presses, overhead raises and exercises that hold a weight overhead. Pulling and hanging exercises remain available.</p>
                                 </div>
-                                <div class="form-check form-check-inline mb-0">
+                                <div class="form-check form-check-inline col-xl-auto mb-0">
                                     <input class="form-check-input" type="checkbox" id="gen-no-deadlift">
                                     <label class="form-check-label small text-nowrap" for="gen-no-deadlift">No Deadlifts</label>
                                 </div>
