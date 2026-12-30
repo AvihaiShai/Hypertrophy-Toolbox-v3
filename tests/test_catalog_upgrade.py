@@ -566,5 +566,7 @@ def test_start_on_previous_seed_preserves_all_labels_pairs_plan_and_log(catalog_
     for _ in range(2):
         run_python(tmp_path, ["-c", "from utils.runtime_init import init_runtime; assert not init_runtime().seeded"], env)
         with DatabaseHandler() as db:
-            assert db.fetch_one("SELECT content_hash FROM catalog_version")["content_hash"] == SHIPPED_CATALOG_HASHES[3]
+            receipt = db.fetch_one("SELECT content_hash FROM catalog_version")
+            assert receipt is not None
+            assert receipt["content_hash"] == SHIPPED_CATALOG_HASHES[3]
             assert _catalog_and_training_rows(db) == before

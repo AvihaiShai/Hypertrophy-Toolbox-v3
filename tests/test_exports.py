@@ -2067,6 +2067,7 @@ def test_seed_spelling_change_preserves_workbook_cells(
     with DatabaseHandler(catalog_db_path) as db, db.connection:
         replay_labels(db.connection, reverse=True)
         old = db.fetch_one("SELECT * FROM exercises WHERE exercise_name=?", (name,))
+    assert old is not None
     assert old["tertiary_muscle_group"] == "Erectors"
     with DatabaseHandler() as db:
         db.execute_query(
