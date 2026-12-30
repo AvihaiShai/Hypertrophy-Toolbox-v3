@@ -8,6 +8,7 @@ superset handling, and plan generation with focus on:
 - Error responses (404, 400, 500)
 """
 import logging
+import re
 import sqlite3
 from collections.abc import Callable
 from concurrent.futures import Future
@@ -1535,7 +1536,37 @@ class TestSupersetUnlink:
 
 
 class TestGenerateStarterPlan:
-    """Tests for POST /generate_starter_plan endpoint."""
+    """Tests for the Starter Plan dialog and POST /generate_starter_plan."""
+
+    def test_overhead_restriction_label_and_description(self, client):
+        html = " ".join(client.get("/workout_plan").get_data(as_text=True).split())
+        assert "No Overhead Press" not in html
+        assert re.search(r'<label [^>]*for="gen-no-overhead"[^>]*>No Overhead Movements</label>', html)
+        checkbox = re.search(r'<input [^>]*id="gen-no-overhead"[^>]*>', html)
+        assert checkbox and 'aria-describedby="gen-no-overhead-help"' in checkbox.group()
+        assert html.count('id="gen-no-overhead-help"') == 1
+        help_text = re.search(r'<p [^>]*id="gen-no-overhead-help"[^>]*>(.*?)</p>', html)
+        assert help_text and help_text.group(1).strip() == (
+            "Excludes overhead presses, overhead raises and exercises that hold a weight overhead. "
+            "Pulling and hanging exercises remain available."
+        )
+
+    def test_persist_skips_restricted_slots(self, client, clean_db, exercise_factory):
+        exercise_factory("Dumbbell Arnold Press", equipment="Dumbbells")
+        exercise_factory("Barbell Deadlift")
+        exercise_factory("Barbell Bench Press")
+
+        response = client.post("/generate_starter_plan", json={
+            "training_days": 1, "persist": True,
+            "movement_restrictions": {"no_overhead_press": True, "no_deadlift": True},
+        })
+
+        assert response.status_code == 200
+        data = response.get_json()["data"]
+        assert data["persisted"] is True
+        assert [row["exercise"] for rows in data["routines"].values() for row in rows] == ["Barbell Bench Press"]
+        saved = clean_db.fetch_all("SELECT exercise FROM user_selection")
+        assert [row["exercise"] for row in saved] == ["Barbell Bench Press"]
 
     def test_generate_starter_plan_basic(self, client, clean_db, exercise_factory):
         """Should generate and persist a starter plan, and reject an unknown experience level."""

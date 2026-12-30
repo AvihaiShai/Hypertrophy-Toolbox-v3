@@ -1254,6 +1254,25 @@ test.describe('Plan Generator v1.5.0 Features', () => {
   });
 
 
+  for (const width of [390, 768, 1440]) {
+    test(`overhead restriction has visible, accessible help at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await moreButton(page).click();
+      await page.locator('#generate-plan-btn').click();
+      const modal = page.locator('#generatePlanModal');
+      const help = 'Excludes overhead presses, overhead raises and exercises that hold a weight overhead. ' +
+        'Pulling and hanging exercises remain available.';
+      const checkbox = modal.getByRole('checkbox', { name: 'No Overhead Movements' });
+      await expect(modal.getByText(help, { exact: true })).toBeVisible();
+      await expect(checkbox).toHaveAccessibleDescription(help);
+      for (const part of [modal, modal.locator('.modal-body'), modal.locator('#gen-no-overhead-help')]) {
+        expect(await part.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      }
+      await checkbox.check();
+      await expect(modal.locator('#gen-no-deadlift')).not.toBeChecked();
+    });
+  }
+
   test('generate plan modal has priority muscles option', async ({ page }) => {
     // Open the generate plan modal
     await moreButton(page).click();

@@ -400,6 +400,29 @@ class GeneratedPlan:
         }
 
 
+_OVERHEAD_WORDS = (
+    "overhead", "military", "shoulder press", "neck press", "jerk", "pike push",
+    "lift to press", "windmill", "full front raise", " y raise", " i raise",
+)
+
+
+def _is_overhead_movement(exercise: Dict[str, Any]) -> bool:
+    # Some overhead lifts are classified by another part of the movement, e.g. a squat clean and jerk.
+    name = (exercise.get("exercise_name") or "").lower()
+    if any(word in name for word in _OVERHEAD_WORDS):
+        return True
+    return (
+        exercise.get("movement_pattern") == MovementPattern.VERTICAL_PUSH.value
+        and exercise.get("movement_subpattern") != MovementSubpattern.DIP.value
+        and "raise" not in name
+    )
+
+
+def _is_deadlift(exercise: Dict[str, Any]) -> bool:
+    name = (exercise.get("exercise_name") or "").lower()
+    return "deadlift" in name or exercise.get("movement_subpattern") == MovementSubpattern.DEADLIFT.value
+
+
 class ExerciseSelector:
     """Handles exercise selection based on patterns and constraints."""
     
@@ -484,17 +507,12 @@ class ExerciseSelector:
         if level == "novice" and exercise_rank > 2:
             return False
         
-        # Check movement restrictions
-        if self.config.movement_restrictions:
-            if self.config.movement_restrictions.get("no_overhead_press"):
-                name_lower = exercise_name.lower()
-                if any(kw in name_lower for kw in ["overhead", "military", "shoulder press"]):
-                    return False
-            
-            if self.config.movement_restrictions.get("no_deadlift"):
-                name_lower = exercise_name.lower()
-                if "deadlift" in name_lower:
-                    return False
+        restrictions = self.config.movement_restrictions
+        if restrictions:
+            if restrictions.get("no_overhead_press") and _is_overhead_movement(exercise):
+                return False
+            if restrictions.get("no_deadlift") and _is_deadlift(exercise):
+                return False
         
         return True
     

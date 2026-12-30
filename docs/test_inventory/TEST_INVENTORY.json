@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 1128
+      "tests": 1131
     },
     "specs": [
       {
@@ -249,14 +249,14 @@
       {
         "in_required_functional_set": true,
         "spec": "workout-plan.spec.ts",
-        "tests": 207
+        "tests": 210
       }
     ],
     "total_spec_files": 36,
-    "total_tests": 1441
+    "total_tests": 1444
   },
   "pytest": {
-    "collected_deterministic": 8413,
+    "collected_deterministic": 8447,
     "deterministic_files": 213,
     "environment_dependent_files": [
       {
@@ -731,7 +731,7 @@
       },
       {
         "file": "tests/test_plan_generator_eligibility.py",
-        "tests": 7
+        "tests": 39
       },
       {
         "file": "tests/test_plan_generator_refactor_contracts.py",
@@ -1095,7 +1095,7 @@
       },
       {
         "file": "tests/test_workout_plan_routes.py",
-        "tests": 265
+        "tests": 267
       },
       {
         "file": "tests/test_workout_plan_service.py",
@@ -2382,6 +2382,10 @@
       {
         "file": "static/js/modules/__tests__/starter-plan.test.js",
         "name": "asks the user to check the plan after an unconfirmed Starter Plan write"
+      },
+      {
+        "file": "static/js/modules/__tests__/starter-plan.test.js",
+        "name": "sends only the existing no_overhead_press key for No Overhead Movements"
       },
       {
         "file": "static/js/modules/__tests__/summary-helpers.test.js",
@@ -5067,7 +5071,7 @@
         "file": "static/js/modules/__tests__/session-summary-helpers.test.js"
       },
       {
-        "cases": 1,
+        "cases": 2,
         "file": "static/js/modules/__tests__/starter-plan.test.js"
       },
       {
@@ -5143,7 +5147,7 @@
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 968,
+    "total_cases": 969,
     "total_files": 35
   }
 }
