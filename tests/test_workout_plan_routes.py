@@ -2582,6 +2582,127 @@ class TestOverlappingAddExercise:
         assert clean_db.fetch_all("SELECT id FROM user_selection") == []
 
 
+class TestAddExerciseTextFields:
+    """The routine must be text and the exercise must be an exact catalog name (#1051)."""
+
+    ADD = {
+        "routine": "Push", "exercise": "Bench Press", "sets": 3,
+        "min_rep_range": 8, "max_rep_range": 12, "rir": 2, "rpe": 8, "weight": 80,
+    }
+    MISSING = "Error: Missing required fields."
+    NOT_TEXT = "Error: Routine and exercise must be text."
+    UNAVAILABLE = (
+        "Error: This exercise is no longer available. Refresh the page and choose another exercise."
+    )
+
+    @pytest.fixture
+    def saved_rows(self, clean_db, exercise_factory, workout_plan_factory):
+        """Return a reader of the plan, which already holds one row in the routine."""
+        exercise_factory("Bench Press")
+        workout_plan_factory(exercise_name=exercise_factory("Dips"), routine="Push")
+        return lambda: clean_db.fetch_all("SELECT * FROM user_selection ORDER BY id")
+
+    @staticmethod
+    def _assert_refused(response, message):
+        assert response.status_code == 400, response.text
+        body = response.get_json()
+        assert set(body) == {"ok", "status", "message", "error"}
+        assert body["ok"] is False and body["status"] == "error"
+        assert body["error"]["code"] == "VALIDATION_ERROR"
+        assert body["error"]["message"] == body["message"] == message
+        assert isinstance(body["error"]["requestId"], str)
+
+    @pytest.mark.parametrize("field", ["routine", "exercise"])
+    @pytest.mark.parametrize(("value", "message"), [
+        (True, NOT_TEXT), (1, NOT_TEXT), (7, NOT_TEXT), (-2, NOT_TEXT), (2.5, NOT_TEXT),
+        (["Bench Press"], NOT_TEXT), ({"name": "Push"}, NOT_TEXT),
+        ([], MISSING), ({}, MISSING), (None, MISSING), (False, MISSING), (0, MISSING), ("", MISSING),
+    ])
+    def test_a_value_that_is_not_text_saves_nothing(self, client, saved_rows, field, value, message):
+        before = saved_rows()
+
+        response = client.post("/add_exercise", json={**self.ADD, field: value})
+
+        self._assert_refused(response, message)
+        assert saved_rows() == before
+
+    @pytest.mark.parametrize("legacy", [False, True], ids=["ordered", "legacy"])
+    @pytest.mark.parametrize(("exercise", "message"), [
+        pytest.param("bench press", UNAVAILABLE, id="other capitals"),
+        pytest.param("Bench Press ", UNAVAILABLE, id="trailing space"),
+        pytest.param("Removed Press", UNAVAILABLE, id="not in the catalog"),
+        pytest.param("7", UNAVAILABLE, id="text seven"),
+        pytest.param("Dips", "Exercise already exists in this routine.", id="already in the routine"),
+    ])
+    def test_a_name_that_cannot_be_added_saves_nothing(
+        self, client, clean_db, saved_rows, exercise, message, legacy,
+    ):
+        if legacy:
+            clean_db.execute_query("ALTER TABLE user_selection DROP COLUMN exercise_order")
+        before = saved_rows()
+
+        response = client.post("/add_exercise", json={**self.ADD, "exercise": exercise})
+
+        self._assert_refused(response, message)
+        assert saved_rows() == before
+
+    @pytest.mark.parametrize(
+        ("value", "name"), [(7, "7"), (True, "1"), (-2, "-2"), (2.5, "2.5")],
+    )
+    def test_a_number_never_selects_the_exercise_named_like_it(
+        self, client, saved_rows, exercise_factory, value, name,
+    ):
+        """SQLite would turn the number into that name. The name itself is still accepted."""
+        exercise_factory(name)
+        before = saved_rows()
+
+        self._assert_refused(client.post("/add_exercise", json={**self.ADD, "exercise": value}), self.NOT_TEXT)
+        assert saved_rows() == before
+
+        accepted = client.post("/add_exercise", json={**self.ADD, "exercise": name})
+        assert accepted.status_code == 200, accepted.text
+        added = saved_rows()[len(before):]
+        assert [(row["id"], row["routine"], row["exercise"]) for row in added] == [
+            (accepted.get_json()["data"]["id"], "Push", name),
+        ]
+
+    @pytest.mark.parametrize("field", ["routine", "exercise"])
+    @pytest.mark.parametrize("value", [7, ["Push"]], ids=["number", "array"])
+    def test_a_value_that_is_not_text_is_refused_before_the_database_opens(
+        self, monkeypatch, field, value,
+    ):
+        import utils.exercise_manager as exercise_manager
+
+        def unexpected():
+            raise AssertionError("The database was opened")
+
+        monkeypatch.setattr(exercise_manager, "DatabaseHandler", unexpected)
+
+        assert exercise_manager.ExerciseManager.add_exercise_with_id(
+            **{**self.ADD, field: value},
+        ) == self.NOT_TEXT
+
+    @pytest.mark.parametrize("legacy", [False, True], ids=["ordered", "legacy"])
+    def test_an_exercise_removed_just_before_the_insert_is_refused(
+        self, client, clean_db, saved_rows, monkeypatch, legacy,
+    ):
+        """The catalog check is part of the insert, so nothing can commit between them."""
+        from utils.exercise_manager import remove_exercise_by_name
+
+        if legacy:
+            clean_db.execute_query("ALTER TABLE user_selection DROP COLUMN exercise_order")
+        before = saved_rows()
+        waiting = _before_statement(
+            monkeypatch, "INSERT INTO user_selection", lambda: remove_exercise_by_name("Bench Press"),
+        )
+
+        response = client.post("/add_exercise", json=self.ADD)
+
+        assert not waiting, "The request never reached its insert"
+        self._assert_refused(response, self.UNAVAILABLE)
+        assert saved_rows() == before
+
+
 class TestPlanReplacedUnderAnOpenPage:
     """Another tab replaced the plan. This page still sends the ids of the old rows."""
 
