@@ -126,6 +126,22 @@ class TestPlanToLogImport:
             assert all(value is None for key, value in log.items() if key.startswith("scored_"))
         return after
 
+    def test_import_keeps_zero_planned_weight_and_leaves_scored_weight_blank(
+        self, client, clean_db, exercise_factory, workout_plan_factory,
+    ):
+        name = exercise_factory("TRX Pushup", equipment="Trx")
+        plan_id = workout_plan_factory(exercise_name=name, weight=0.0)
+
+        response = self._post(client)
+
+        assert response.status_code == 200
+        assert response.get_json()["ok"] is True
+        log = clean_db.fetch_one(
+            "SELECT planned_weight, scored_weight FROM workout_log WHERE workout_plan_id = ?",
+            (plan_id,),
+        )
+        assert log == {"planned_weight": 0.0, "scored_weight": None}
+
     def test_same_name_and_legacy_logs_preserve_success_contracts(self, client, import_plan, caplog):
         first, second, before = import_plan
         with caplog.at_level(logging.INFO, logger="hypertrophy_toolbox"):

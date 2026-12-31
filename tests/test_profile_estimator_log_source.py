@@ -207,6 +207,70 @@ def test_scored_zero_weight_bodyweight_rule(clean_db, row, planned_weight, expec
     assert (estimate["source"], estimate["weight"], basis) == expected
 
 
+@pytest.mark.parametrize("equipment", ["Recovery", "Yoga", "Stretches", "Cardio", "Trx", "Bosu_Ball", "Band"])
+def test_scored_zero_overrides_the_planned_weight_for_equipment_with_a_zero_default(
+    clean_db, workout_plan_factory, equipment
+):
+    name = insert_exercise(clean_db, {"exercise_name": "Plain Movement", "equipment": equipment})
+    plan_id = workout_plan_factory(exercise_name=name, weight=25.0)
+    log_row(
+        clean_db, name, workout_plan_id=plan_id, planned_weight=25.0, scored_weight=0.0,
+        scored_min_reps=8, scored_max_reps=9,
+    )
+    plan_before = clean_db.fetch_all("SELECT * FROM user_selection")
+    log_before = clean_db.fetch_all("SELECT * FROM workout_log")
+
+    estimate = _estimate(clean_db, name)
+
+    assert (estimate["source"], estimate["reason"], estimate["weight"]) == ("log", "log", 0.0)
+    assert (estimate["min_rep"], estimate["max_rep"]) == (8, 9)
+    assert estimate["trace"]["weight_basis"] == "scored"
+    assert "weight" not in estimate["trace"]["planned_fields"]
+    assert clean_db.fetch_all("SELECT * FROM user_selection") == plan_before
+    assert clean_db.fetch_all("SELECT * FROM workout_log") == log_before
+
+
+@pytest.mark.parametrize(
+    ("equipment", "planned", "scored", "performed_reps", "expected"),
+    [
+        pytest.param("Trx", 25.0, None, 9, ("log", 25.0, 9, 9, "planned"), id="trx-missing-uses-plan"),
+        pytest.param("Band", 25.0, None, 9, ("log", 25.0, 9, 9, "planned"), id="band-missing-uses-plan"),
+        pytest.param("Trx", 0.0, None, 9, ("log", 0.0, 9, 9, "planned"), id="planned-zero"),
+        pytest.param("Trx", 0.0, "", 9, ("log", 0.0, 9, 9, "planned"), id="blank-uses-planned-zero"),
+        pytest.param("Trx", None, None, 9, ("default", 0.0, 6, 8, None), id="both-weights-missing"),
+        pytest.param("Trx", 25.0, 0.0, None, ("default", 0.0, 6, 8, None), id="no-performed-reps"),
+        pytest.param("Vitruvian", 40.0, 0.0, 9, ("log", 40.0, 9, 9, "planned"), id="loaded-vitruvian"),
+        pytest.param("Band", 25.0, 10.0, 9, ("log", 10.0, 9, 9, "scored"), id="recorded-band-load"),
+    ],
+)
+def test_excluded_equipment_log_weight_and_performed_reps(
+    clean_db, equipment, planned, scored, performed_reps, expected
+):
+    name = insert_exercise(clean_db, {"exercise_name": "Plain Movement", "equipment": equipment})
+    log_row(clean_db, name, planned_weight=planned, scored_weight=scored, scored_min_reps=performed_reps)
+
+    estimate = _estimate(clean_db, name)
+
+    assert (
+        estimate["source"],
+        estimate["weight"],
+        estimate["min_rep"],
+        estimate["max_rep"],
+        estimate["trace"].get("weight_basis"),
+    ) == expected
+
+
+def test_newest_completed_set_with_planned_zero_wins_over_an_older_weight(clean_db):
+    name = insert_exercise(clean_db, {"exercise_name": "TRX Row", "equipment": "Trx"})
+    log_row(clean_db, name, created_at="2026-12-01 10:00:00", planned_weight=25.0, scored_min_reps=5)
+    log_row(clean_db, name, created_at="2026-12-02 10:00:00", planned_weight=0.0, scored_min_reps=9)
+
+    estimate = _estimate(clean_db, name)
+
+    assert (estimate["source"], estimate["weight"], estimate["min_rep"], estimate["max_rep"]) == ("log", 0.0, 9, 9)
+    assert estimate["trace"]["weight_basis"] == "planned"
+
+
 @pytest.mark.parametrize(
     "planned, scored, expected, planned_fields, basis",
     [

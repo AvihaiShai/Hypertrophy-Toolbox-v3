@@ -6727,8 +6727,11 @@ test.describe('Add Exercise waits for the selected exercise estimate (#1097)', (
   });
 });
 
-test.describe('#1076 default weight of a Bodyweight exercise', () => {
+test.describe('Default workout weights by equipment (#1076)', () => {
   const PUSH_UP = 'Incline Push Up';
+  const TRX_PUSHUP = 'TRX Pushup';
+  const BAND_ROW = 'Band Row';
+  const VITRUVIAN_PRESS = 'Vitruvian Bench Press';
   const ESTIMATE = '/api/user_profile/estimate';
   const UNITS = '/api/user_profile/measurement_system';
   const WARNING = 'Suggested values could not be loaded. Default values are shown. Check them before adding.';
@@ -6798,13 +6801,32 @@ test.describe('#1076 default weight of a Bodyweight exercise', () => {
   }
 
   /** Click Add with the displayed values, then read the one saved row from the server and from the table. */
-  async function addAndExpectSaved(page: Page, weight = 0) {
+  async function addAndExpectSaved(page: Page, weight = 0, name = PUSH_UP) {
     const added = motionResponse(page, API_ENDPOINTS.ADD_EXERCISE);
     await addButton(page).click();
     expect((await added).status()).toBe(200);
     const saved = await planData(page.request);
-    expect(saved).toMatchObject([{ ...SAVED, weight }]);
+    expect(saved).toMatchObject([{ ...SAVED, exercise: name, weight }]);
     await expect(planRow(page, saved[0].id).locator('[data-field="weight"]')).toHaveText(String(weight));
+  }
+
+  async function importAndExpectUnscoredZero(page: Page, name: string) {
+    await page.goto(ROUTES.WORKOUT_LOG);
+    await waitForPageReady(page);
+    const imported = motionResponse(page, '/export_to_workout_log');
+    // The page reloads itself after a successful import.
+    const reloaded = page.waitForEvent('load');
+    await page.locator('#import-from-plan-btn').click();
+    expect((await imported).status()).toBe(200);
+    await reloaded;
+
+    const row = page.locator('.workout-log-table tr[data-log-id]');
+    await expect(row).toHaveCount(1);
+    await expect(row.locator('.exercise-name')).toHaveText(name);
+    await expect(row.locator('.log-plan-value[data-field="planned_weight"]')).toHaveText(/^0(?:\.0)?$/);
+    const { data: logs } = await (await page.request.get('/get_workout_logs')).json();
+    expect(logs).toMatchObject([{ exercise: name, routine: ROUTINE_A, planned_weight: 0, scored_weight: null }]);
+    return row;
   }
 
   /** Answer the page's estimate requests with a failure or a given estimate, at once or after release(). */
@@ -6896,6 +6918,32 @@ test.describe('#1076 default weight of a Bodyweight exercise', () => {
     }
   });
 
+  test('#1098 TRX and Band show 0, Vitruvian shows 25, and only Band shows the resistance hint', async ({ page }) => {
+    const hint = page.locator('#weight-load-hint');
+    const weight = page.locator('#weight');
+    const bandHint = '(band resistance, if known)';
+    for (const [name, values, hinted] of [
+      [TRX_PUSHUP, NO_ADDED_LOAD, false],
+      [BAND_ROW, NO_ADDED_LOAD, true],
+      [VITRUVIAN_PRESS, GENERIC, false],
+      [BAND_ROW, NO_ADDED_LOAD, true],
+    ] as const) {
+      await select(page, name);
+      await expectControls(page, values);
+      if (hinted) {
+        await expect(hint).toBeVisible();
+        await expect(hint).toHaveText(bandHint);
+        await expect(weight).toHaveAccessibleDescription(bandHint);
+      } else {
+        await expect(hint).toBeHidden();
+        await expect(weight).not.toHaveAttribute('aria-describedby', /weight-load-hint/);
+      }
+    }
+    await select(page, '');
+    await expect(hint).toBeHidden();
+    await expect(weight).not.toHaveAttribute('aria-describedby', /weight-load-hint/);
+  });
+
   test('a default reply for an exercise the server could not read shows 0 and the warning', async ({ page }) => {
     const estimate = await answerEstimate(page, UNREAD_EXERCISE);
     await select(page, PUSH_UP);
@@ -6963,20 +7011,52 @@ test.describe('#1076 default weight of a Bodyweight exercise', () => {
       await select(page, PUSH_UP);
       await expect(page.locator('#weight')).toHaveValue('0');
       await addAndExpectSaved(page);
-      await page.goto(ROUTES.WORKOUT_LOG);
-      await waitForPageReady(page);
-      const imported = motionResponse(page, '/export_to_workout_log');
-      // The page reloads itself after a successful import.
-      const reloaded = page.waitForEvent('load');
-      await page.locator('#import-from-plan-btn').click();
-      expect((await imported).status()).toBe(200);
-      await reloaded;
-      const row = page.locator('.workout-log-table tr[data-log-id]');
-      await expect(row).toHaveCount(1);
-      await expect(row.locator('.exercise-name')).toHaveText(PUSH_UP);
-      await expect(row.locator('.log-plan-value[data-field="planned_weight"]')).toHaveText(/^0(?:\.0)?$/);
-      const { data: logs } = await (await page.request.get('/get_workout_logs')).json();
-      expect(logs).toMatchObject([{ exercise: PUSH_UP, routine: ROUTINE_A, planned_weight: 0 }]);
+      await importAndExpectUnscoredZero(page, PUSH_UP);
+    } finally {
+      await planPost(page.request, '/clear_workout_log');
+    }
+  });
+
+  test('#1098 importing and scoring a TRX exercise changes the last set from planned zero to scored zero', async ({ page }) => {
+    await planPost(page.request, '/clear_workout_log');
+    try {
+      await select(page, TRX_PUSHUP);
+      await expectControls(page, NO_ADDED_LOAD);
+      await addAndExpectSaved(page, 0, TRX_PUSHUP);
+      const row = await importAndExpectUnscoredZero(page, TRX_PUSHUP);
+
+      async function saveScore(field: 'scored_max_reps' | 'scored_weight', value: string) {
+        const cell = row.locator('td[data-field="' + field + '"]');
+        await cell.locator('.log-trigger').click();
+        const input = cell.locator('input[type="number"]');
+        await input.fill(value);
+        const saved = motionResponse(page, '/update_workout_log');
+        await input.press('Enter');
+        expect((await saved).ok()).toBe(true);
+        await expect(cell.locator('.editable-text')).toHaveText(value);
+      }
+
+      await saveScore('scored_max_reps', '8');
+      const planned = await page.request.get(ESTIMATE, { params: { exercise: TRX_PUSHUP } });
+      expect(planned.ok()).toBe(true);
+      expect((await planned.json()).data).toMatchObject({
+        source: 'log', weight: 0, min_rep: 8, max_rep: 8, trace: { weight_basis: 'planned' },
+      });
+
+      await saveScore('scored_weight', '0');
+      await openPlan(page);
+      const scored = page.waitForResponse(response => {
+        const url = new URL(response.url());
+        return url.pathname === ESTIMATE && url.searchParams.get('exercise') === TRX_PUSHUP;
+      });
+      await select(page, TRX_PUSHUP);
+      const response = await scored;
+      expect(response.ok()).toBe(true);
+      expect((await response.json()).data).toMatchObject({
+        source: 'log', weight: 0, min_rep: 8, max_rep: 8, trace: { weight_basis: 'scored' },
+      });
+      await expectControls(page, { ...NO_ADDED_LOAD, min_rep: '8', max_rep_range: '8' });
+      await expect(page.locator('#workout-estimate-provenance')).toContainText('from your last set');
     } finally {
       await planPost(page.request, '/clear_workout_log');
     }

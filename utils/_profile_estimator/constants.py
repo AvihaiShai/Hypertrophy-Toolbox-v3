@@ -346,9 +346,16 @@ DEFAULT_ESTIMATE = {
 }
 
 # Default added weight by normalized equipment when no better estimate exists
-# (#1076). Equipment without an entry keeps DEFAULT_ESTIMATE["weight"].
+# (#1076, #1098). Equipment without an entry keeps DEFAULT_ESTIMATE["weight"].
 EQUIPMENT_DEFAULT_RULES: dict[str, dict[str, Any]] = {
     "Bodyweight": {"weight": 0.0, "hint": "added_load"},
+    "Band": {"weight": 0.0, "hint": "band_resistance"},
+    "Bosu_Ball": {"weight": 0.0},
+    "Cardio": {"weight": 0.0},
+    "Recovery": {"weight": 0.0},
+    "Stretches": {"weight": 0.0},
+    "Trx": {"weight": 0.0},
+    "Yoga": {"weight": 0.0},
 }
 
 

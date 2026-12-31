@@ -743,11 +743,17 @@ def test_estimate_endpoint_defaults_bodyweight_to_no_added_weight(client, clean_
     assert set(bodyweight) == set(barbell)
 
 
-def test_estimate_endpoint_keeps_the_generic_default_for_excluded_equipment(client, clean_db, exercise_factory):
-    data = _estimate_data(client, exercise_factory("TRX Row", equipment="Trx"))
+@pytest.mark.parametrize("equipment,expected_weight", [("Trx", 0.0), ("Vitruvian", 25.0)])
+def test_estimate_endpoint_defaults_excluded_equipment(
+    client, clean_db, exercise_factory, equipment, expected_weight,
+):
+    data = _estimate_data(client, exercise_factory("Training Row", equipment=equipment))
 
+    assert data["weight"] == expected_weight
     assert (data["source"], data["reason"]) == ("default", "default_excluded")
-    assert data["weight"] == 25.0
+    assert (data["sets"], data["min_rep"], data["max_rep"], data["rir"], data["rpe"]) == (3, 6, 8, 3, 7)
+    assert set(data) == ESTIMATE_KEYS
+    assert set(data["trace"]) == {"source", "steps"}
 
 
 # Issue #17 — Deliverable C — accuracy band rendered in the page context.
