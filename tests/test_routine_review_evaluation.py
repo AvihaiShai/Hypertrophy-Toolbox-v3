@@ -909,6 +909,7 @@ def test_the_judged_set_follows_the_recorded_selection_rule(judged_set):
 
 
 def test_each_judged_exercise_sits_in_its_reference_catalog_bucket(judged_set, reference_rows):
+    reference_rows = evaluate.historical_rows(reference_rows)
     misplaced = [
         (item["name"], item["movement_pattern"], reference_rows[item["name"]]["movement_pattern"])
         for item in judged_set["exercises"]
@@ -1055,6 +1056,7 @@ def test_the_report_says_the_release_candidate_is_not_blind_and_counts_it_on_the
 
 
 def test_the_pass_register_is_consistent(reference_rows):
+    reference_rows = evaluate.historical_rows(reference_rows)
     register = load_fixture("pass_register.json")
     buckets = register["buckets"]
     patterns = [bucket["movement_pattern"] for bucket in buckets]
@@ -1149,6 +1151,21 @@ def test_every_change_since_the_first_run_has_a_public_basis(
         "Bench Press", "Dumbbell Press", "Incline Dumbbell Press", "Barbell Curl",
     }
     assert all(kinds[name] == "d" for name in FIRST_RUN_FAILED_STAPLES)
+
+
+def test_pattern_basis_requires_unchanged_roles_and_members(first_run_mappings):
+    name = "Barbell Wrist Curl"
+    prior = next(f for f in first_run_mappings.families if name in f.members)
+    current = next(f for f in SHIPPED_MAPPINGS.families if name in f.members)
+    first = _container(families=(prior,))
+    assert _classify(first, _container(families=(current,))) == dict.fromkeys(prior.members, "f")
+    for changed in (
+        dataclasses.replace(current, roles={"Forearms": "indirect"}),
+        dataclasses.replace(current, key=prior.key),
+        dataclasses.replace(current, members=prior.members),
+        dataclasses.replace(current, members={n: v for n, v in current.members.items() if n != name}),
+    ):
+        assert _classify(first, _container(families=(changed,)))[name] is None
 
 
 def test_fingerprint_basis_refuses_other_changes(first_run_mappings):

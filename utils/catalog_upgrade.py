@@ -55,6 +55,7 @@ SHIPPED_CATALOG_HASHES = (
     "101f498f9f3ca06c503d67d6845c96a263e370390b31e43492435d5e96053be3",  # 71eaaeaf
     "1e1774c45c4a1d630797798297f028ec9068d4da850db53757fe93193dac7977",  # catalog repairs, issue 1083
     "0d04b4eb06b3cead9c54f868d915be1b13b7f1a7fda732d5031ba2a27028a57d",  # label spelling, issue 1072
+    "46bf5b716ba0c777cdc5dca4075075a6c6d0009804e857078ceaf3e9d1ac394c",  # movement patterns, issue 1081
 )
 
 CATALOG_VERSION = 1

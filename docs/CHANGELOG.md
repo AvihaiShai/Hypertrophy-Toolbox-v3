@@ -4,6 +4,11 @@ All notable changes to Hypertrophy Toolbox v3.
 
 ## Unreleased - 2026-12-30
 
+### Starter Plan movement patterns
+
+- [#1081](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/1081) corrects 114 exercises. Starter Plan follows the stored movement pattern, so a glute kickback can no longer fill a triceps slot and a suitcase crunch can no longer replace a plank.
+- Saved plans and logs stay intact. Updated patterns can change weekly coverage, fatigue for past weeks and suggested weights. Routine Review keeps the same muscle credits on the corrected catalog.
+
 ### Workout Plan
 
 - [#1076](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/1076) suggests 0 kg of added weight, not 25 kg, for a Bodyweight exercise that has no logged set, learned value or reference estimate. The Weight label shows "(added load)" for these exercises. Other equipment keeps the 25 kg default, and saved plan and log rows are not changed.

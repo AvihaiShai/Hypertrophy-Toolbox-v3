@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from scripts.catalog_labels_1072 import label_changes, read_changes, reference_before_labels
-from tests.catalog_repairs import REPAIRS, replay_labels, restore_previous_catalog
+from tests.catalog_repairs import REPAIRS, replay_labels, restore_previous_catalog, restore_previous_patterns
 from utils import db_isolation
 from utils.database import migration_transaction
 
@@ -42,7 +42,9 @@ def _digest(snapshot):
 def test_record_reproduces_both_seeds(catalog_db_path):
     with migration_transaction(catalog_db_path) as db:
         connection = db.connection
+        restore_previous_patterns(connection)
         final = _snapshot(connection)
+        assert _digest(final) == "75c2e3e05dd76adb0be0f6272410d3289d3822285c472e8e4d4642df1f873bfc"
         current, pairs = _catalog(connection)
         assert label_changes(current, pairs) == {"cells": [], "pairs": []}
         replay_labels(connection, reverse=True)

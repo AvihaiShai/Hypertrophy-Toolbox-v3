@@ -13,6 +13,8 @@ from pathlib import Path
 import pytest
 
 import utils.config
+from scripts.catalog_patterns_1081 import PATTERNS
+from tests.catalog_repairs import restore_previous_patterns
 from utils.catalog_upgrade import (
     CATALOG_OWNED_COLUMNS,
     CATALOG_VERSION,
@@ -451,9 +453,12 @@ def test_every_shipped_catalog_identity_is_pinned_in_release_order(catalog_db_pa
     from tests.catalog_repairs import replay_labels, restore_previous_catalog
     from utils.catalog_upgrade import SHIPPED_CATALOG_HASHES, _read_seed_catalog
 
-    # Reverse #1072, #1083 and then #715, including their pairs, even in shallow CI.
+    # Reverse #1081, #1072, #1083 and then #715, including their pairs, even in shallow CI.
     seed = Path(catalog_db_path)
     current = _read_seed_catalog(seed)[2]
+    with closing(sqlite3.connect(seed)) as connection, connection:
+        restore_previous_patterns(connection)
+    normalized = _read_seed_catalog(seed)[2]
     with closing(sqlite3.connect(seed)) as connection, connection:
         replay_labels(connection, reverse=True)
     repaired = _read_seed_catalog(seed)[2]
@@ -471,11 +476,12 @@ def test_every_shipped_catalog_identity_is_pinned_in_release_order(catalog_db_pa
             "WHERE exercise_name='Barbell Coan Deadlift'"
         )
     prior = _read_seed_catalog(seed)[2]
-    assert (prior, previous, repaired, current) == SHIPPED_CATALOG_HASHES == (
+    assert (prior, previous, repaired, normalized, current) == SHIPPED_CATALOG_HASHES == (
         "2a10d572a42ea92e958fca1b8b0431256ac413950ec682cfc6eb4bb86f08ac50",
         "101f498f9f3ca06c503d67d6845c96a263e370390b31e43492435d5e96053be3",
         "1e1774c45c4a1d630797798297f028ec9068d4da850db53757fe93193dac7977",
         "0d04b4eb06b3cead9c54f868d915be1b13b7f1a7fda732d5031ba2a27028a57d",
+        "46bf5b716ba0c777cdc5dca4075075a6c6d0009804e857078ceaf3e9d1ac394c",
     )
 
 
@@ -486,14 +492,22 @@ def _catalog_and_training_rows(db):
     }
 
 
+def _expect_pattern_refresh(snapshot):
+    for row in snapshot["exercises"]:
+        if change := PATTERNS.get(row["exercise_name"]):
+            assert [row["movement_pattern"], row["movement_subpattern"]] == change[:2]
+            row["movement_pattern"], row["movement_subpattern"] = change[2:]
+
+
 @pytest.mark.parametrize("history", ["previous", "missing", "unrecognized", "protected"])
-def test_catalog_repairs_only_refresh_subpatterns_on_recognized_upgrades(catalog_db_path, monkeypatch, history):
+def test_catalog_repairs_only_refresh_patterns_on_recognized_upgrades(catalog_db_path, monkeypatch, history):
     from tests.catalog_repairs import REPAIRS, replay_labels, restore_previous_catalog
     from utils.catalog_upgrade import SHIPPED_CATALOG_HASHES, record_seed_publication, upgrade_protected_catalog
     from utils.database import DatabaseHandler, migration_transaction
 
     monkeypatch.setattr(utils.config, "DB_FILE", catalog_db_path)
     with migration_transaction(catalog_db_path) as db:
+        restore_previous_patterns(db.connection)
         replay_labels(db.connection, reverse=True)
         restore_previous_catalog(db.connection)
     run_all_initializers(force_base=True)
@@ -523,7 +537,8 @@ def test_catalog_repairs_only_refresh_subpatterns_on_recognized_upgrades(catalog
             columns = REPAIRS.get(row["exercise_name"], {}).get("columns", {})
             if "movement_subpattern" in columns:
                 row["movement_subpattern"] = columns["movement_subpattern"]["new"]
-        assert result.refreshed == 11
+        _expect_pattern_refresh(expected)
+        assert result.refreshed == 11 + len(PATTERNS)
     else:
         assert result.refreshed == 0
     assert result.applied == (history in {"previous", "protected"})
@@ -545,6 +560,7 @@ def test_start_on_previous_seed_preserves_all_labels_pairs_plan_and_log(catalog_
 
     monkeypatch.setattr(utils.config, "DB_FILE", catalog_db_path)
     with migration_transaction(catalog_db_path) as db:
+        restore_previous_patterns(db.connection)
         replay_labels(db.connection, reverse=True)
     run_all_initializers(force_base=True)
     record_seed_publication(SHIPPED_CATALOG_HASHES[2])
@@ -560,6 +576,7 @@ def test_start_on_previous_seed_preserves_all_labels_pairs_plan_and_log(catalog_
         )
         before = _catalog_and_training_rows(db)
         assert len(before["user_selection"]) == len(before["workout_log"]) == 1
+        _expect_pattern_refresh(before)
 
     env = probe_env(DB_FILE=catalog_db_path, HT_RUNTIME_DIR=str(tmp_path / "runtime"),
                     PYTHONPATH=str(Path(__file__).resolve().parents[1]))
@@ -568,5 +585,5 @@ def test_start_on_previous_seed_preserves_all_labels_pairs_plan_and_log(catalog_
         with DatabaseHandler() as db:
             receipt = db.fetch_one("SELECT content_hash FROM catalog_version")
             assert receipt is not None
-            assert receipt["content_hash"] == SHIPPED_CATALOG_HASHES[3]
+            assert receipt["content_hash"] == SHIPPED_CATALOG_HASHES[-1]
             assert _catalog_and_training_rows(db) == before

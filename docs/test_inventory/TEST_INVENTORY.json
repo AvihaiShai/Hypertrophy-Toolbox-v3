@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 1148
+      "tests": 1149
     },
     "specs": [
       {
@@ -249,14 +249,14 @@
       {
         "in_required_functional_set": true,
         "spec": "workout-plan.spec.ts",
-        "tests": 227
+        "tests": 228
       }
     ],
     "total_spec_files": 36,
-    "total_tests": 1461
+    "total_tests": 1462
   },
   "pytest": {
-    "collected_deterministic": 8493,
+    "collected_deterministic": 8536,
     "deterministic_files": 213,
     "environment_dependent_files": [
       {
@@ -335,7 +335,7 @@
       },
       {
         "file": "tests/test_catalog_seed.py",
-        "tests": 6
+        "tests": 7
       },
       {
         "file": "tests/test_catalog_seed_bootstrap.py",
@@ -735,7 +735,7 @@
       },
       {
         "file": "tests/test_plan_generator_refactor_contracts.py",
-        "tests": 14
+        "tests": 54
       },
       {
         "file": "tests/test_plan_history_calibration.py",
@@ -899,11 +899,11 @@
       },
       {
         "file": "tests/test_routine_review_evaluation.py",
-        "tests": 77
+        "tests": 78
       },
       {
         "file": "tests/test_routine_review_mappings.py",
-        "tests": 25
+        "tests": 26
       },
       {
         "file": "tests/test_routine_review_owner_check.py",

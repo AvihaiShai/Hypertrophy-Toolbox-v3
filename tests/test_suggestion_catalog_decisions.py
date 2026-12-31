@@ -137,7 +137,7 @@ def test_every_decision_matches_the_seed(seed_rows):
         assert (classify_tier(row), _key(row)) == (tier, key), name
 
 
-def test_barbell_accessory_keyless_entries_are_exactly_the_22_unchanged(seed_rows):
+def test_barbell_accessories_without_keys_include_the_new_overhead_press(seed_rows):
     unchanged = {name for name, (_, key, _) in _expected().items() if key is None}
     assert len(unchanged) == 22
     keyless = {
@@ -146,7 +146,7 @@ def test_barbell_accessory_keyless_entries_are_exactly_the_22_unchanged(seed_row
         and classify_tier(row) == "accessory"
         and _key(row) is None
     }
-    assert keyless == unchanged
+    assert keyless == unchanged | {"Barbell Behind The Neck Press"}
 
 
 def test_exact_tables_touch_exactly_the_30_changed_entries(seed_rows):

@@ -621,7 +621,7 @@ EXACT: Mapping[str, ExactEntry] = MappingProxyType(
                 fingerprints=(
                     _fp(
                         "Rectus Abdominis", "External Obliques", None,
-                        "Dumbbells", "Isolation", "auxiliary", "core_static", "carry",
+                        "Dumbbells", "Isolation", "auxiliary", "core_dynamic", "crunch",
                     ),
                 ),
                 source=_BASIS
@@ -2127,7 +2127,7 @@ FAMILIES: tuple[Family, ...] = (
         },
     ),
     Family(
-        key=("upper_isolation", "bicep_curl", "Forearms"),
+        key=("upper_isolation", "wrist_curl", "Forearms"),
         roles=_roles(direct=("Forearms",)),
         remaining="zero",
         source=_BASIS
@@ -2138,31 +2138,31 @@ FAMILIES: tuple[Family, ...] = (
             "Dumbbell Reverse Wrist Curl": (
                 _fp(
                     "Forearms", "Forearms", None,
-                    "Dumbbells", "isolation", "auxiliary", "upper_isolation", "bicep_curl",
+                    "Dumbbells", "isolation", "auxiliary", "upper_isolation", "wrist_curl",
                 ),
             ),
             "Dumbbell Wrist Curl": (
                 _fp(
                     "Forearms", "Forearms", None,
-                    "Dumbbells", "Isolation", "auxiliary", "upper_isolation", "bicep_curl",
+                    "Dumbbells", "Isolation", "auxiliary", "upper_isolation", "wrist_curl",
                 ),
             ),
             "Barbell Reverse Wrist Curl": (
                 _fp(
                     "Forearms", "Forearms", None,
-                    "Barbell", "isolation", "auxiliary", "upper_isolation", "bicep_curl",
+                    "Barbell", "isolation", "auxiliary", "upper_isolation", "wrist_curl",
                 ),
             ),
             "Barbell Wrist Curl": (
                 _fp(
                     "Forearms", "Forearms", None,
-                    "Barbell", "isolation", "auxiliary", "upper_isolation", "bicep_curl",
+                    "Barbell", "isolation", "auxiliary", "upper_isolation", "wrist_curl",
                 ),
             ),
         },
     ),
     Family(
-        key=("horizontal_pull", None, "Traps"),
+        key=("upper_isolation", "shrug", "Traps"),
         roles=_roles(direct=("Traps",), zero=("Forearms",), unknown=("Middle-Traps",)),
         remaining="zero",
         source=_BASIS
@@ -2174,17 +2174,17 @@ FAMILIES: tuple[Family, ...] = (
             "Dumbbell Laying 30 Degree Shrug": (
                 _fp(
                     "Trapezius", "Forearms", None,
-                    "Dumbbells", "Isolation", "basic", "horizontal_pull", None,
+                    "Dumbbells", "Isolation", "basic", "upper_isolation", "shrug",
                 ),
             ),
             "Dumbbell Seated Shrug": (
                 _fp(
                     "Trapezius", "Forearms", None,
-                    "Dumbbells", "Isolation", "basic", "horizontal_pull", None,
+                    "Dumbbells", "Isolation", "basic", "upper_isolation", "shrug",
                 ),
             ),
             "Cable Single Arm 30 Degree Shrug": (
-                _fp("Trapezius", "Forearms", None, "Cables", "Isolation", "basic", "horizontal_pull", None),
+                _fp("Trapezius", "Forearms", None, "Cables", "Isolation", "basic", "upper_isolation", "shrug"),
             ),
         },
     ),
@@ -2327,7 +2327,7 @@ FAMILIES: tuple[Family, ...] = (
         },
     ),
     Family(
-        key=("horizontal_pull", "row", "Middle-Shoulder"),
+        key=("upper_isolation", "upright_row", "Middle-Shoulder"),
         roles=_roles(direct=("Middle-Shoulder",), unknown=("Traps", "Front-Shoulder", "Biceps")),
         remaining="zero",
         source=_BASIS
@@ -2339,13 +2339,13 @@ FAMILIES: tuple[Family, ...] = (
             "Cable Upright Row": (
                 _fp(
                     "Middle-Shoulder", "Trapezius", "Biceps",
-                    "Cables", "Compound", "basic", "horizontal_pull", "row",
+                    "Cables", "Compound", "basic", "upper_isolation", "upright_row",
                 ),
             ),
             "Barbell Upright Row": (
                 _fp(
                     "Middle-Shoulder", "Trapezius", "Biceps",
-                    "Barbell", "Isolation", "basic", "horizontal_pull", "row",
+                    "Barbell", "Isolation", "basic", "upper_isolation", "upright_row",
                 ),
             ),
         },
@@ -2423,7 +2423,7 @@ FAMILIES: tuple[Family, ...] = (
         },
     ),
     Family(
-        key=("upper_isolation", "tricep_extension", "Glutes"),
+        key=("lower_isolation", "hip_extension", "Glutes"),
         roles=_roles(direct=("Glutes",), indirect=("Hamstrings",), zero=("Lower Back",)),
         remaining="zero",
         source=_BASIS
@@ -2438,13 +2438,13 @@ FAMILIES: tuple[Family, ...] = (
             "Cable Glute Kickback": (
                 _fp(
                     "Gluteus Maximus", "Lower Back", None,
-                    "Cables", "isolation", "auxiliary", "upper_isolation", "tricep_extension",
+                    "Cables", "isolation", "auxiliary", "lower_isolation", "hip_extension",
                 ),
             ),
             "Cable Standing Straight Leg Glute Kickback": (
                 _fp(
                     "Gluteus Maximus", "Lower Back", None,
-                    "Cables", "Isolation", "auxiliary", "upper_isolation", "tricep_extension",
+                    "Cables", "Isolation", "auxiliary", "lower_isolation", "hip_extension",
                 ),
             ),
         },
@@ -2476,7 +2476,7 @@ UTILITY_EXCEPTIONS: Mapping[str, UtilityException] = MappingProxyType(
                 fingerprints=(
                     _fp(
                         "Chest", "Front-Shoulder", None,
-                        "Bodyweight", "Isolation", "Strength", "horizontal_push", "fly",
+                        "Bodyweight", "Isolation", "Strength", "unassigned", "unassigned",
                     ),
                 ),
                 source=(

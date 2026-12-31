@@ -1,4 +1,4 @@
-"""Reconstruct the catalog before #1072 and #1083 on isolated test copies."""
+"""Reconstruct the catalog before #1081, #1072 and #1083 on isolated test copies."""
 import json
 from pathlib import Path
 
@@ -46,3 +46,17 @@ def replay_labels(connection, *, reverse, fixture=False):
         )
         if updated.rowcount != 1:
             raise ValueError(f"Missing pair for {name}, {source}")
+
+
+def restore_previous_patterns(connection):
+    """Reverse #1081 before replaying earlier changes on a test copy."""
+    from scripts.catalog_patterns_1081 import PATTERNS
+
+    for name, (old, sub, new, target) in PATTERNS.items():
+        updated = connection.execute(
+            "UPDATE exercises SET movement_pattern=?, movement_subpattern=? "
+            "WHERE exercise_name=? AND movement_pattern IS ? AND movement_subpattern IS ?",
+            (old, sub, name, new, target),
+        )
+        if updated.rowcount != 1:
+            raise ValueError(f"Unexpected #1081 pattern for {name}")

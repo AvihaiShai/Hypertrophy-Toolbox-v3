@@ -12,10 +12,10 @@ Every test count in this repository's prose should link here rather than restate
 
 | Metric | Value |
 |---|---|
-| Playwright tests (chromium) | **1461** |
+| Playwright tests (chromium) | **1462** |
 | Playwright spec files | **36** |
-| Required functional gate — `E2E Functional (Chromium)` | **1148** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **8493** across 213 files |
+| Required functional gate — `E2E Functional (Chromium)` | **1149** tests across 25 specs |
+| pytest collected nodes (deterministic subset) | **8536** across 213 files |
 | pytest test files (all) | **214** |
 | JS unit cases (Vitest) | **1033** across 35 files |
 | Hard waits (lines containing waitForTimeout) | **70** across 14 files |
@@ -61,7 +61,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `volume-splitter.spec.ts` | 124 | yes |
 | `workout-log.spec.ts` | 41 | yes |
 | `workout-plan-desktop-contract.spec.ts` | 16 | — |
-| `workout-plan.spec.ts` | 227 | yes |
+| `workout-plan.spec.ts` | 228 | yes |
 
 ## pytest files
 
@@ -88,7 +88,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_catalog_invariants.py` | 2 |
 | `tests/test_catalog_labels.py` | 10 |
 | `tests/test_catalog_readers.py` | 14 |
-| `tests/test_catalog_seed.py` | 6 |
+| `tests/test_catalog_seed.py` | 7 |
 | `tests/test_catalog_seed_bootstrap.py` | 10 |
 | `tests/test_catalog_upgrade.py` | 26 |
 | `tests/test_ci_expansion_contracts.py` | 473 |
@@ -188,7 +188,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_plan_edit_receipts.py` | 52 |
 | `tests/test_plan_generator.py` | 113 |
 | `tests/test_plan_generator_eligibility.py` | 39 |
-| `tests/test_plan_generator_refactor_contracts.py` | 14 |
+| `tests/test_plan_generator_refactor_contracts.py` | 54 |
 | `tests/test_plan_history_calibration.py` | 27 |
 | `tests/test_playwright_output_contracts.py` | 6 |
 | `tests/test_playwright_runner_contracts.py` | 17 |
@@ -229,8 +229,8 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_routine_labels.py` | 41 |
 | `tests/test_routine_log_privacy.py` | 17 |
 | `tests/test_routine_review.py` | 50 |
-| `tests/test_routine_review_evaluation.py` | 77 |
-| `tests/test_routine_review_mappings.py` | 25 |
+| `tests/test_routine_review_evaluation.py` | 78 |
+| `tests/test_routine_review_mappings.py` | 26 |
 | `tests/test_routine_review_owner_check.py` | 16 |
 | `tests/test_routine_review_routes.py` | 47 |
 | `tests/test_run_check.py` | 35 |

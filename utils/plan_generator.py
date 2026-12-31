@@ -22,7 +22,6 @@ from utils.movement_patterns import (
     PrescriptionRules,
     SESSION_BLUEPRINTS,
     ENVIRONMENT_EQUIPMENT,
-    classify_exercise,
     derive_missing_patterns,
 )
 from utils.normalization import normalize_equipment
@@ -543,23 +542,8 @@ class ExerciseSelector:
         exercise: Dict[str, Any],
         slot: SlotDefinition,
     ) -> float:
-        """Return the movement-pattern score or the non-match sentinel."""
-        exercise_name = exercise.get("exercise_name", "")
-
-        # Check if exercise matches requested pattern
-        stored_pattern = exercise.get("movement_pattern")
-        if stored_pattern and stored_pattern == slot.pattern.value:
-            return 100
-        else:
-            # Try to classify on the fly
-            pattern, subpattern = classify_exercise(
-                exercise_name,
-                MUSCLES.display(exercise.get("primary_muscle_group")),
-                exercise.get("mechanic"),
-            )
-            if pattern == slot.pattern:
-                return 100
-            return -1000  # Pattern doesn't match
+        """Loading already resolved blanks. A name cannot override a stored pattern."""
+        return 100 if exercise.get("movement_pattern") == slot.pattern.value else -1000
 
     def _score_subpattern_preference(
         self,
