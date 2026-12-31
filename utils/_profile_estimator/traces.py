@@ -22,6 +22,7 @@ from utils._profile_estimator.constants import (
     COLD_START_CANONICAL_COMPOUND,
     DEFAULT_ESTIMATE,
     DUMBBELL_LIFT_KEYS,
+    EXCLUDED_EQUIPMENT,
     KEY_LIFT_LABELS,
     MUSCLE_TO_KEY_LIFT,
     TOTAL_LOAD_HINT_KEYS,
@@ -96,46 +97,59 @@ def _format_rounding_label(
     return "default (1.0 kg increments)"
 
 
+_DEFAULT_WEIGHT_DETAILS = {
+    "added_load": "Bodyweight movement — no added load.",
+    "band_resistance": "Band resistance is not known, so 0 is shown. Enter it if you know it.",
+}
+
+
 def _build_default_trace(reason: str, equipment: Optional[str] = None) -> dict[str, Any]:
-    trace = _default_trace_for_reason(reason)
     rule = default_rule_for(equipment)
+    weight_steps = []
     if rule is not None:
-        trace["steps"].append(
+        weight_steps.append(
             {
                 "label": "Working weight",
                 "value": rule["weight"],
                 "unit": "kg",
-                "detail": "Bodyweight movement — no added load.",
+                "detail": _DEFAULT_WEIGHT_DETAILS.get(
+                    rule.get("hint", ""), "No added load assumed. Enter a weight if you add one."
+                ),
             }
         )
-    return trace
 
-
-def _default_trace_for_reason(reason: str) -> dict[str, Any]:
     if reason == "default_excluded":
+        default_steps = weight_steps or [
+            {
+                "label": "Default values used",
+                "detail": "Adjust the Workout Controls manually for this exercise.",
+            },
+        ]
         return {
             "source": "default",
             "steps": [
                 {
                     "label": "Equipment is not modelled by the estimator",
-                    "detail": "TRX / BOSU / Cardio / Recovery / Yoga / Stretches / Bands are intentionally skipped.",
+                    "detail": (
+                        "TRX, BOSU Ball, Cardio, Recovery, Yoga, Stretches, Band and Vitruvian "
+                        "are intentionally skipped."
+                    ),
                 },
-                {
-                    "label": "Default values used",
-                    "detail": "Adjust the Workout Controls manually for this exercise.",
-                },
+                *default_steps,
             ],
         }
     if reason == "default_missing":
-        return {
-            "source": "default",
-            "steps": [
-                {
-                    "label": "Exercise not found",
-                    "detail": "No matching row in the exercise catalogue — defaults shown.",
-                },
-            ],
-        }
+        if normalize_equipment(equipment) in EXCLUDED_EQUIPMENT:
+            status_step = {
+                "label": "Estimate unavailable",
+                "detail": "The estimate could not be calculated. Equipment defaults are shown.",
+            }
+        else:
+            status_step = {
+                "label": "Exercise not found",
+                "detail": "No matching row in the exercise catalogue — defaults shown.",
+            }
+        return {"source": "default", "steps": [status_step, *weight_steps]}
     return {
         "source": "default",
         "steps": [
@@ -143,6 +157,7 @@ def _default_trace_for_reason(reason: str) -> dict[str, Any]:
                 "label": "No reference data available",
                 "detail": "No saved reference lift, no demographics, and no logged set yet for this exercise.",
             },
+            *weight_steps,
         ],
         "improvement_hint": {
             "action": "enter_reference_lift",

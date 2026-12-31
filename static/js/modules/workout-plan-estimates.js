@@ -144,13 +144,24 @@ function showWeightHint(id, visible) {
     else weight.removeAttribute('aria-describedby');
 }
 
-/** Show "(added load)" while the selected exercise is listed with that hint. */
+const LOAD_HINTS = new Map([
+    ['added_load', { text: ' (added load)', title: 'Added load — weight on top of bodyweight' }],
+    ['band_resistance', { text: ' (band resistance, if known)', title: 'Enter band resistance if known' }],
+]);
+
+/** Show the load hint associated with the selected exercise. */
 export function syncAddedLoadHint() {
     const exercise = document.getElementById('exercise')?.value || '';
-    const visible = defaultWeightEntry(exercise)?.hint === 'added_load';
-    // The previous exercise's "(per hand)" would stay until the new estimate lands.
-    if (visible) showWeightHint('weight-hand-hint', false);
-    showWeightHint('weight-load-hint', visible);
+    const hint = document.getElementById('weight-load-hint');
+    if (!hint) return;
+    const copy = LOAD_HINTS.get(defaultWeightEntry(exercise)?.hint);
+    if (copy) {
+        hint.textContent = copy.text;
+        hint.title = copy.title;
+        // The previous exercise's "(per hand)" would stay until the new estimate lands.
+        showWeightHint('weight-hand-hint', false);
+    }
+    showWeightHint(hint.id, Boolean(copy));
 }
 
 export function initializeAddedLoadHint() {
@@ -236,7 +247,7 @@ export function neutralizeEstimateState() {
         chip.removeAttribute('title');
     }
 
-    // "(added load)" stays: it follows the selection, and this also runs after a
+    // The load hint stays: it follows the selection, and this also runs after a
     // successful Add, while the exercise is still selected (#1076).
     showWeightHint('weight-hand-hint', false);
 

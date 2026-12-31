@@ -39,7 +39,7 @@ async function openPage({ lookup = DEFAULT_WEIGHTS, options = OPTIONS } = {}) {
         <main id="workout">
             <input type="hidden" id="routine" value="A">
             <select id="exercise">${options}</select>
-            <label for="weight">Weight (<span data-entry-unit>kg</span>)<small id="weight-hand-hint" class="weight-hand-hint" hidden> (per hand)</small><small id="weight-load-hint" class="weight-hand-hint" hidden> (added load)</small></label>
+            <label for="weight">Weight (<span data-entry-unit>kg</span>)<small id="weight-hand-hint" class="weight-hand-hint" hidden> (per hand)</small><small id="weight-load-hint" class="weight-hand-hint" hidden title="Added load — weight on top of bodyweight"> (added load)</small></label>
             <input type="number" id="weight" data-measurement="weight" min="0" step="any" value="25">
             <input type="number" id="sets" min="1" value="3">
             <input type="number" id="rir" min="0" max="10" step="1" value="3">
@@ -879,4 +879,94 @@ it('keeps the added-load hint after the exercise is added, because it stays sele
     expect(el('exercise').value).toBe('Push Up');
     expect(loadHint().hidden).toBe(false);
     expect(describedBy()).toBe('weight-load-hint');
+});
+
+const EQUIPMENT_OPTIONS = OPTIONS
+    + '<option>TRX Pushup</option><option>Band Row</option><option>Band Hip Thrust</option>'
+    + '<option>Vitruvian Bench Press</option><option>Future Exercise</option>';
+const EQUIPMENT_DEFAULT_WEIGHTS = JSON.stringify({
+    ...JSON.parse(DEFAULT_WEIGHTS),
+    'TRX Pushup': { weight: 0 },
+    'Band Row': { weight: 0, hint: 'band_resistance' },
+    'Band Hip Thrust': { weight: 0 },
+    'Future Exercise': { weight: 0, hint: 'constructor' },
+});
+
+const openEquipmentPage = () => openPage({
+    options: EQUIPMENT_OPTIONS,
+    lookup: EQUIPMENT_DEFAULT_WEIGHTS,
+});
+
+it.each([
+    ['TRX Pushup', 'metric', NO_ADDED_WEIGHT],
+    ['Band Row', 'imperial', NO_ADDED_WEIGHT],
+    ['Vitruvian Bench Press', 'metric', DEFAULTS],
+])('uses the page lookup for failed estimates of %s in %s units', async (exercise, system, values) => {
+    await openEquipmentPage();
+    document.documentElement.dataset.measurementSystem = system;
+    const held = selectHeld(exercise);
+    held[0].reject(new Error('offline'));
+    await flush();
+    expectShown(values);
+    expect(stored()).toMatchObject({ weight: String(values.weight) });
+    expect(warnings()).toEqual([LOADING_FAILED]);
+});
+
+it('switches the shared hint between Bodyweight and Band and keeps it for a positive Band log', async () => {
+    await openEquipmentPage();
+    const held = selectHeld('Push Up');
+    expect(loadHint().textContent.trim()).toBe('(added load)');
+    expect(loadHint().title).toMatch(/bodyweight/i);
+
+    select('Band Row');
+    expect(loadHint().hidden).toBe(false);
+    expect(loadHint().textContent.trim()).toBe('(band resistance, if known)');
+    expect(loadHint().title).toMatch(/band resistance/i);
+    expect(describedBy()).toBe('weight-load-hint');
+    held[0].reject(new Error('stale'));
+    held[1].resolve({ data: { ...DEFAULTS, weight: 10, source: 'log', reason: 'log' } });
+    await flush();
+    expectShown({ ...DEFAULTS, weight: 10 });
+    expect(loadHint().hidden).toBe(false);
+    expect(loadHint().textContent.trim()).toBe('(band resistance, if known)');
+    expect(warnings()).toEqual([]);
+
+    select('Push Up');
+    expect(loadHint().hidden).toBe(false);
+    expect(loadHint().textContent.trim()).toBe('(added load)');
+    expect(loadHint().title).toMatch(/bodyweight/i);
+    expect(describedBy()).toBe('weight-load-hint');
+});
+
+it.each([
+    'TRX Pushup', 'Band Hip Thrust', 'Vitruvian Bench Press', 'Future Exercise', '',
+])('hides the Band hint when the selection changes to "%s"', async exercise => {
+    await openEquipmentPage();
+    selectHeld('Band Row');
+    expect(loadHint().hidden).toBe(false);
+    select(exercise);
+    expect(loadHint().hidden).toBe(true);
+    expect(describedBy()).toBeNull();
+});
+
+it('clears the Band hint when a rebuilt list drops the selection', async () => {
+    await openEquipmentPage();
+    selectHeld('Band Row');
+    expect(loadHint().hidden).toBe(false);
+    el('exercise').innerHTML = '<option value="">Select Exercise</option><option>Band Row</option>';
+    await flush();
+    expect(loadHint().hidden).toBe(true);
+    expect(describedBy()).toBeNull();
+});
+
+it('keeps a manually edited Band weight after the estimate fails', async () => {
+    await openEquipmentPage();
+    const held = selectHeld('Band Row');
+    edit('weight', 12);
+    held[0].reject(new Error('offline'));
+    await flush();
+    expectShown({ ...DEFAULTS, weight: 12 });
+    expect(stored()).toMatchObject({ weight: '12' });
+    expect(loadHint().hidden).toBe(false);
+    expect(warnings()).toEqual([LOADING_FAILED]);
 });

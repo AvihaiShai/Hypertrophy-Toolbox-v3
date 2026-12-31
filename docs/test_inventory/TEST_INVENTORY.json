@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 1149
+      "tests": 1151
     },
     "specs": [
       {
@@ -249,14 +249,14 @@
       {
         "in_required_functional_set": true,
         "spec": "workout-plan.spec.ts",
-        "tests": 228
+        "tests": 230
       }
     ],
     "total_spec_files": 36,
-    "total_tests": 1462
+    "total_tests": 1464
   },
   "pytest": {
-    "collected_deterministic": 8536,
+    "collected_deterministic": 8577,
     "deterministic_files": 213,
     "environment_dependent_files": [
       {
@@ -555,7 +555,7 @@
       },
       {
         "file": "tests/test_exports.py",
-        "tests": 159
+        "tests": 160
       },
       {
         "file": "tests/test_fatigue.py",
@@ -783,7 +783,7 @@
       },
       {
         "file": "tests/test_profile_estimator.py",
-        "tests": 136
+        "tests": 159
       },
       {
         "file": "tests/test_profile_estimator_contract.py",
@@ -795,7 +795,7 @@
       },
       {
         "file": "tests/test_profile_estimator_log_source.py",
-        "tests": 54
+        "tests": 70
       },
       {
         "file": "tests/test_profile_estimator_reference_match.py",
@@ -999,7 +999,7 @@
       },
       {
         "file": "tests/test_user_profile_routes.py",
-        "tests": 73
+        "tests": 74
       },
       {
         "file": "tests/test_utils_package.py",
@@ -4521,6 +4521,10 @@
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "clears the Band hint when a rebuilt list drops the selection"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
         "name": "clears the marker and releases Add when the selection is dropped without a change event"
       },
       {
@@ -4629,7 +4633,31 @@
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "hides the Band hint when the selection changes to \"\""
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "hides the Band hint when the selection changes to \"Band Hip Thrust\""
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "hides the Band hint when the selection changes to \"Future Exercise\""
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "hides the Band hint when the selection changes to \"TRX Pushup\""
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "hides the Band hint when the selection changes to \"Vitruvian Bench Press\""
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
         "name": "keeps Clear Plan defaults and absent storage through a delayed estimate"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "keeps a manually edited Band weight after the estimate fails"
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
@@ -4809,7 +4837,23 @@
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "switches the shared hint between Bodyweight and Band and keeps it for a positive Band log"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
         "name": "treats a default reply for an unread row as a failed request when the exercise is listed"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "uses the page lookup for failed estimates of Band Row in imperial units"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "uses the page lookup for failed estimates of TRX Pushup in metric units"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "uses the page lookup for failed estimates of Vitruvian Bench Press in metric units"
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
@@ -5383,7 +5427,7 @@
         "file": "static/js/modules/__tests__/workout-log.test.js"
       },
       {
-        "cases": 82,
+        "cases": 93,
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js"
       },
       {
@@ -5403,7 +5447,7 @@
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 1033,
+    "total_cases": 1044,
     "total_files": 35
   }
 }

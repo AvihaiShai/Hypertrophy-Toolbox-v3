@@ -279,7 +279,7 @@ def test_estimate_for_exercise_returns_default_for_excluded_equipment(clean_db):
 
     assert estimate["source"] == "default"
     assert estimate["reason"] == "default_excluded"
-    assert estimate["weight"] == 25.0
+    assert estimate["weight"] == 0.0
 
 
 def test_estimate_for_exercise_returns_default_when_muscle_has_no_reference(clean_db):
@@ -1764,7 +1764,7 @@ def test_musclemap_back_regions_cover_upper_and_lower_back():
     assert mapping["lower-back"] == ["Lower Back"]
 
 
-# Issue #1076 — a Bodyweight exercise without a better estimate gets no added load.
+# Issues #1076 and #1098: equipment defaults when there is no better estimate.
 
 BODYWEIGHT_WEIGHT_STEP = {
     "label": "Working weight",
@@ -1773,6 +1773,19 @@ BODYWEIGHT_WEIGHT_STEP = {
     "detail": "Bodyweight movement — no added load.",
 }
 ADDED_LOAD_RULE = {"weight": 0.0, "hint": "added_load"}
+NO_ADDED_LOAD_RULE = {"weight": 0.0}
+NO_ADDED_LOAD_DETAIL = "No added load assumed. Enter a weight if you add one."
+BAND_RESISTANCE_RULE = {"weight": 0.0, "hint": "band_resistance"}
+EXCLUDED_DEFAULT_WEIGHTS = {
+    "Recovery": 0.0,
+    "Yoga": 0.0,
+    "Stretches": 0.0,
+    "Cardio": 0.0,
+    "Trx": 0.0,
+    "Bosu_Ball": 0.0,
+    "Band": 0.0,
+    "Vitruvian": 25.0,
+}
 ESTIMATE_KEYS = {
     "weight", "sets", "min_rep", "max_rep", "rir", "rpe", "source", "reason", "is_dumbbell", "trace",
 }
@@ -1811,6 +1824,13 @@ def _insert_seed_catalog(db):
         rows.values(),
     )
     return rows
+
+
+def _seed_equipment_by_name(rows):
+    # The seed stores display labels for TRX and BOSU Ball. Keep the raw
+    # values in the database so these tests exercise the estimator's lookup.
+    keys = {"TRX": "Trx", "BOSU Ball": "Bosu_Ball"}
+    return {name: keys.get(row["equipment"], row["equipment"]) for name, row in rows.items()}
 
 
 def _save_demographics(db):
@@ -1906,9 +1926,7 @@ def test_failure_before_the_row_is_read_keeps_the_generic_default(clean_db, monk
     [
         ("Barbell", "default_no_reference"),
         (None, "default_no_reference"),
-        ("Trx", "default_excluded"),
-        ("Band", "default_excluded"),
-        ("Stretches", "default_excluded"),
+        ("Vitruvian", "default_excluded"),
     ],
 )
 def test_other_equipment_keeps_the_generic_default_weight(clean_db, equipment, reason):
@@ -1918,6 +1936,95 @@ def test_other_equipment_keeps_the_generic_default_weight(clean_db, equipment, r
 
     assert _without_trace(estimate) == _default_estimate(25.0, reason)
     assert "Working weight" not in _trace_step_labels(estimate)
+
+
+@pytest.mark.parametrize(("equipment", "weight"), EXCLUDED_DEFAULT_WEIGHTS.items())
+def test_excluded_equipment_uses_its_default_weight(clean_db, equipment, weight):
+    name = _create_exercise(clean_db, "Plain Chest Movement", equipment=equipment)
+
+    estimate = estimate_for_exercise(name, db=clean_db)
+
+    assert set(estimate) == ESTIMATE_KEYS
+    assert _without_trace(estimate) == _default_estimate(weight, "default_excluded")
+
+
+@pytest.mark.parametrize("system", ["metric", "imperial"])
+def test_excluded_catalog_defaults_in_both_measurement_systems(clean_db, system):
+    rows = _insert_seed_catalog(clean_db)
+    save_measurement_system(system, db=clean_db)
+    excluded = {
+        name: equipment
+        for name, equipment in _seed_equipment_by_name(rows).items()
+        if equipment in EXCLUDED_DEFAULT_WEIGHTS
+    }
+    assert set(excluded.values()) == set(EXCLUDED_DEFAULT_WEIGHTS)
+
+    estimates = {name: _without_trace(estimate_for_exercise(name, db=clean_db)) for name in excluded}
+
+    assert estimates == {
+        name: _default_estimate(EXCLUDED_DEFAULT_WEIGHTS[equipment], "default_excluded")
+        for name, equipment in excluded.items()
+    }
+
+
+@pytest.mark.parametrize(
+    "prepare",
+    [
+        pytest.param(_save_demographics, id="demographics-only"),
+        pytest.param(
+            lambda db: upsert_user_profile_lift("barbell_bench_press", 100, 5, db=db),
+            id="reference-lift",
+        ),
+    ],
+)
+def test_excluded_equipment_defaults_with_profile_data(clean_db, prepare):
+    prepare(clean_db)
+    for equipment, weight in EXCLUDED_DEFAULT_WEIGHTS.items():
+        name = _create_exercise(clean_db, f"{equipment} Bench Press", equipment=equipment)
+
+        estimate = estimate_for_exercise(name, db=clean_db)
+
+        assert _without_trace(estimate) == _default_estimate(weight, "default_excluded"), name
+
+
+@pytest.mark.parametrize(
+    ("equipment", "detail"),
+    [
+        ("Recovery", NO_ADDED_LOAD_DETAIL),
+        ("Yoga", NO_ADDED_LOAD_DETAIL),
+        ("Stretches", NO_ADDED_LOAD_DETAIL),
+        ("Cardio", NO_ADDED_LOAD_DETAIL),
+        ("Trx", NO_ADDED_LOAD_DETAIL),
+        ("Bosu_Ball", NO_ADDED_LOAD_DETAIL),
+        ("Band", "Band resistance is not known, so 0 is shown. Enter it if you know it."),
+        ("Vitruvian", "Adjust the Workout Controls manually for this exercise."),
+    ],
+)
+def test_excluded_default_trace_explains_the_equipment_default(clean_db, equipment, detail):
+    name = _create_exercise(clean_db, f"{equipment} Bench Press", equipment=equipment)
+
+    trace = estimate_for_exercise(name, db=clean_db)["trace"]
+
+    assert trace["source"] == "default"
+    steps = {step["label"]: step for step in trace["steps"]}
+    explanation = steps["Equipment is not modelled by the estimator"]["detail"].casefold()
+    for label in ("trx", "bosu", "cardio", "recovery", "yoga", "stretches", "band", "vitruvian"):
+        assert label in explanation
+    if equipment == "Vitruvian":
+        assert steps["Default values used"]["detail"] == detail
+    else:
+        assert any(step.get("detail") == detail for step in trace["steps"])
+
+
+def test_excluded_equipment_default_survives_a_failure_after_the_row_is_read(clean_db, monkeypatch):
+    name = _create_exercise(clean_db, "TRX Row", equipment="Trx")
+    monkeypatch.setattr(profile_estimator, "_lookup_learned_calibration", _raise)
+
+    estimate = estimate_for_exercise(name, db=clean_db)
+
+    assert _without_trace(estimate) == _default_estimate(0.0, "default_missing")
+    assert set(estimate) == ESTIMATE_KEYS
+    assert any(step.get("detail") == NO_ADDED_LOAD_DETAIL for step in estimate["trace"]["steps"])
 
 
 @pytest.mark.parametrize("logged_weight", [10.0, 0.0])
@@ -1994,7 +2101,11 @@ def test_bodyweight_reference_lift_still_wins_over_the_default(clean_db):
         ("Not Equipment", None, 25.0),
         ("Bodyweight", ADDED_LOAD_RULE, 0.0),
         (" bodyweight ", ADDED_LOAD_RULE, 0.0),
-        ("Trx", None, 25.0),
+        ("Trx", NO_ADDED_LOAD_RULE, 0.0),
+        (" TRX ", NO_ADDED_LOAD_RULE, 0.0),
+        ("BOSU Ball", NO_ADDED_LOAD_RULE, 0.0),
+        ("Band", BAND_RESISTANCE_RULE, 0.0),
+        ("Vitruvian", None, 25.0),
         ("Barbell", None, 25.0),
     ],
 )
@@ -2003,19 +2114,23 @@ def test_default_rule_and_weight_by_equipment(equipment, rule, weight):
     assert profile_estimator.default_weight_for(equipment) == weight
 
 
-def test_exercise_default_weights_lists_exactly_the_bodyweight_catalog(clean_db):
+def test_exercise_default_weights_lists_exact_catalog_rules(clean_db):
     rows = _insert_seed_catalog(clean_db)
+    expected_rules = {
+        equipment: NO_ADDED_LOAD_RULE
+        for equipment, weight in EXCLUDED_DEFAULT_WEIGHTS.items()
+        if weight == 0
+    }
+    expected_rules.update(Bodyweight=ADDED_LOAD_RULE, Band=BAND_RESISTANCE_RULE)
 
     lookup = profile_estimator.exercise_default_weights(db=clean_db)
 
-    assert len(lookup) > 0
-    assert set(lookup) == {name for name, row in rows.items() if row["equipment"] == "Bodyweight"}
-    assert set(lookup) == {
-        name
-        for name, row in rows.items()
-        if profile_estimator.default_rule_for(row["equipment"]) is not None
+    assert lookup == {
+        name: expected_rules[equipment]
+        for name, equipment in _seed_equipment_by_name(rows).items()
+        if equipment in expected_rules
     }
-    assert all(entry == ADDED_LOAD_RULE for entry in lookup.values())
+    assert lookup["Band Hip Thrust"] == NO_ADDED_LOAD_RULE
     # The page falls back to this lookup, so it must agree with the estimator.
     assert {name: estimate_for_exercise(name, db=clean_db)["weight"] for name in lookup} == {
         name: entry["weight"] for name, entry in lookup.items()

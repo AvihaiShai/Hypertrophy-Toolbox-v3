@@ -58,16 +58,24 @@ class TestWorkoutPlanPage:
         assert html.count('id="exercise-default-weights"') == 1
         return html, json.loads(blocks[0])
 
-    def test_page_embeds_default_weights_of_bodyweight_exercises_only(self, client, clean_db, exercise_factory):
+    def test_page_embeds_equipment_specific_default_weights(self, client, clean_db, exercise_factory):
         exercise_factory("Incline Push Up", equipment="Bodyweight")
-        exercise_factory("Barbell Squat", equipment="Barbell")
+        exercise_factory("Band Row", equipment="Band")
         exercise_factory("TRX Row", equipment="Trx")
+        exercise_factory("Band Hip Thrust", equipment="Recovery")
+        exercise_factory("Vitruvian Bench Press", equipment="Vitruvian")
+        exercise_factory("Barbell Squat", equipment="Barbell")
 
         _, lookup = self._default_weights(client)
 
-        assert lookup == {"Incline Push Up": {"weight": 0.0, "hint": "added_load"}}
+        assert lookup == {
+            "Incline Push Up": {"weight": 0.0, "hint": "added_load"},
+            "Band Row": {"weight": 0.0, "hint": "band_resistance"},
+            "TRX Row": {"weight": 0.0},
+            "Band Hip Thrust": {"weight": 0.0},
+        }
 
-    def test_default_weights_block_is_an_empty_object_without_bodyweight_exercises(
+    def test_default_weights_block_is_an_empty_object_without_equipment_specific_defaults(
         self, client, clean_db, exercise_factory,
     ):
         exercise_factory("Barbell Squat", equipment="Barbell")

@@ -249,10 +249,10 @@ def _usable_log_weight(value: Any, *, zero_allowed: bool) -> Optional[float]:
 
 
 def _zero_weight_is_valid(exercise_row: dict[str, Any]) -> bool:
-    """A logged 0 is a real load only for bodyweight work."""
+    """Accept zero for equipment that defaults to zero and for bodyweight work."""
     name = exercise_row.get("exercise_name") or ""
     equipment = exercise_row.get("equipment")
-    if normalize_equipment(equipment) == "Bodyweight":
+    if default_weight_for(equipment) == 0.0:
         return True
     if is_assisted_bodyweight_exercise(name):
         return True
