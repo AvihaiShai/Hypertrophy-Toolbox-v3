@@ -256,7 +256,7 @@
     "total_tests": 1464
   },
   "pytest": {
-    "collected_deterministic": 8577,
+    "collected_deterministic": 8623,
     "deterministic_files": 213,
     "environment_dependent_files": [
       {
@@ -1095,7 +1095,7 @@
       },
       {
         "file": "tests/test_workout_plan_routes.py",
-        "tests": 281
+        "tests": 327
       },
       {
         "file": "tests/test_workout_plan_service.py",

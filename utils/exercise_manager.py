@@ -53,6 +53,11 @@ class ExerciseManager:
             logger.warning("Rejecting add_exercise due to missing fields")
             return "Error: Missing required fields."
 
+        # SQLite would store a number or a boolean as text, such as "7" (#1051).
+        if not isinstance(routine, str) or not isinstance(exercise, str):
+            logger.warning("Rejecting add_exercise: routine or exercise is not text")
+            return "Error: Routine and exercise must be text."
+
         bounds_error = validate_workout_bounds(
             weight=weight,
             rir=rir,
@@ -75,8 +80,10 @@ class ExerciseManager:
         # Two requests can both pass the check above before either one writes (#1093).
         # So each insert repeats the check inside its own statement, which SQLite runs
         # as one step. The ordered insert reads the next order number there too.
-        unless_already_in_routine = (
-            "WHERE NOT EXISTS (SELECT 1 FROM user_selection WHERE routine = ? AND exercise = ?)"
+        # The catalog check is there for the same reason (#1051).
+        only_if_available_and_new = (
+            "WHERE EXISTS (SELECT 1 FROM exercises WHERE exercise_name = ?) "
+            "AND NOT EXISTS (SELECT 1 FROM user_selection WHERE routine = ? AND exercise = ?)"
         )
         # Places the new row at the bottom.
         insert_query_with_order = (
@@ -84,14 +91,14 @@ class ExerciseManager:
             "(routine, exercise, sets, min_rep_range, max_rep_range, rir, weight, rpe, exercise_order) "
             "SELECT ?, ?, ?, ?, ?, ?, ?, ?, "
             "(SELECT COALESCE(MAX(exercise_order), 0) + 1 FROM user_selection) "
-            + unless_already_in_routine
+            + only_if_available_and_new
         )
         # Backward-compatible insert for legacy schemas.
         insert_query_without_order = (
             "INSERT INTO user_selection "
             "(routine, exercise, sets, min_rep_range, max_rep_range, rir, weight, rpe) "
             "SELECT ?, ?, ?, ?, ?, ?, ?, ? "
-            + unless_already_in_routine
+            + only_if_available_and_new
         )
         duplicate_message = "Exercise already exists in this routine."
 
@@ -110,11 +117,18 @@ class ExerciseManager:
                     insert_query_with_order if has_exercise_order else insert_query_without_order,
                     (
                         routine, exercise, parsed_sets, parsed_min_reps, parsed_max_reps, rir, weight, rpe,
-                        routine, exercise,
+                        exercise, routine, exercise,
                     ),
                     commit=False,
                 )
                 if added != 1:
+                    # The refused insert still holds the write lock, so this reads what it read.
+                    if not db.fetch_one("SELECT 1 FROM exercises WHERE exercise_name = ?", (exercise,)):
+                        logger.warning("Rejecting add_exercise: exercise is not in the catalog")
+                        return (
+                            "Error: This exercise is no longer available. "
+                            "Refresh the page and choose another exercise."
+                        )
                     # An overlapping request stored this exercise after the check above.
                     logger.info("Duplicate exercise rejected for exercise=%s", exercise)
                     return duplicate_message
