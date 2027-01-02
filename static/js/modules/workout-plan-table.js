@@ -746,6 +746,8 @@ function makeTableCellEditable(cell, exercise, fieldKey) {
     const fieldName = cell.dataset.field;
     const isEffort = effortFields.includes(fieldName);
     const currentExercise = () => workoutPlanState.allExercisesCache.find(item => item.id === exercise.id) ?? exercise;
+    // The row can hold an older copy of the exercise than the cache.
+    const plannedWeight = currentExercise().weight;
     const countLabel = COUNT_FIELD_LABELS[fieldName];
     const originalValue = button.textContent.trim();
     const input = document.createElement('input');
@@ -778,7 +780,7 @@ function makeTableCellEditable(cell, exercise, fieldKey) {
             break;
         case 'weight':
             input.min = 0;
-            setMeasurement(input, exercise.weight);
+            setMeasurement(input, plannedWeight);
             break;
     }
 
@@ -844,7 +846,7 @@ function makeTableCellEditable(cell, exercise, fieldKey) {
         }
 
         // A blank draft reverts without a write, for counts as for other fields.
-        if (!save || !newValue || (isWeight ? Number(newValue) === exercise.weight : newValue === originalValue)) return;
+        if (!save || !newValue || (isWeight ? Number(newValue) === plannedWeight : newValue === originalValue)) return;
 
         savingCells.set(fieldKey, cell);
         cell.setAttribute('aria-busy', 'true');

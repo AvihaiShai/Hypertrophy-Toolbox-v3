@@ -567,10 +567,11 @@ in both directions. The Routine column shows **Unassigned (no routine name)** fo
 routine name, and sorting still uses the stored name.
 
 On an assisted pull-up, chin-up or dip machine the weight is help, so less is better. A
-planned weight of 0 there reads **Choose assistance**, here and on Workout Plan, until a
-weight is entered. The stored value and the API stay the number 0. Such a row shows no
-weight comparison, because there is no target. More reps, a lower RIR or a higher RPE
-than planned still marks it Achieved.
+planned weight of 0 there reads **Choose assistance**, here and on Workout Plan. Entering
+a weight in the plan replaces the text there. An imported log row keeps its planned 0, so it
+keeps the text after help is logged. The stored value and the API stay the number 0. Such a
+row shows no weight comparison, because there is no target. More reps, a lower RIR or a
+higher RPE than planned still marks it Achieved.
 
 | Control | Action type | Endpoint / behavior |
 |---|---|---|

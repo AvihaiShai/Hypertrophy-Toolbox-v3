@@ -76,12 +76,12 @@ ESTIMATED_WEIGHTS: Dict[str, Dict[str, float]] = {
         "advanced": 70.0,
     },
     MovementPattern.HORIZONTAL_PULL.value: {
-        "novice": 35.0,      # Cable or dumbbell rows
+        "novice": 35.0,      # Cable or machine rows
         "intermediate": 60.0,
         "advanced": 85.0,
     },
     MovementPattern.VERTICAL_PULL.value: {
-        "novice": 35.0,      # Assisted or lat pulldown
+        "novice": 35.0,      # Lat pulldown
         "intermediate": 65.0,
         "advanced": 90.0,
     },
@@ -138,8 +138,8 @@ SUBPATTERN_WEIGHT_MULTIPLIERS: Dict[str, float] = {
     MovementSubpattern.HIP_ADDUCTION.value: 0.6,
 }
 
-# The loads above are totals for both legs and both hands. The rules below fit them to the
-# chosen exercise (issue #1080).
+# In the six main patterns the loads above are totals for both legs and both hands. The rules
+# below fit them to the chosen exercise (issue #1080).
 _MAIN_PATTERNS = frozenset({
     MovementPattern.SQUAT, MovementPattern.HINGE,
     MovementPattern.HORIZONTAL_PUSH, MovementPattern.VERTICAL_PUSH,

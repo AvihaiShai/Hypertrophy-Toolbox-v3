@@ -578,6 +578,102 @@ describe('grouped Plan table cells', () => {
             key(edit('weight'), 'Escape');
             check();
         });
+
+        // A routine tab switch redraws the table from the cache while a request is pending.
+        const redraw = (rows = workoutPlanState.allExercisesCache) => updateWorkoutPlanTable([...rows]);
+        const PULLDOWN = { exercise: 'Machine Pulldown', weight: 0 };
+        function holdSwap(from, to, snapshot = {}) {
+            const reply = Promise.withResolvers();
+            api.post.mockReturnValueOnce(reply.promise);
+            const done = handleSwapExercise(7, from);
+            return () => {
+                reply.resolve({ data: { old_exercise: from, new_exercise: to,
+                    updated_row: { ...REPLACEMENT, exercise: to, sets: 3, min_rep_range: 8, max_rep_range: 12, weight: 0, ...snapshot } } });
+                return done;
+            };
+        }
+
+        it.each([
+            ['to an assisted machine', 'Machine Pulldown', 'Machine Assisted Pull Up', checkChoice],
+            ['from an assisted machine', 'Machine Assisted Pull Up', 'Machine Pulldown', () => checkNumber('0')],
+        ])('updates the visible row when the table was redrawn during a swap %s', async (_name, from, to, check) => {
+            renderRow(planRow({ exercise: from, weight: 0 }));
+            const finish = holdSwap(from, to);
+            redraw();
+            await finish();
+            const row = document.querySelector('tr[data-exercise-id="7"]');
+            expect(row.querySelector('.exercise-name').textContent).toBe(to);
+            check();
+        });
+
+        it('keeps a swap that ends while another routine is shown', async () => {
+            renderRow(planRow(PULLDOWN));
+            const finish = holdSwap('Machine Pulldown', 'Machine Assisted Pull Up');
+            redraw([]);
+            await finish();
+            expect(showToast).toHaveBeenCalledExactlyOnceWith('success', expect.stringContaining('Machine Assisted Pull Up'));
+            redraw();
+            checkChoice();
+        });
+
+        it('sends one swap for a row, also when the table was redrawn', async () => {
+            renderRow(planRow(PULLDOWN));
+            const finish = holdSwap('Machine Pulldown', 'Machine Assisted Pull Up');
+            redraw();
+            await handleSwapExercise(7, 'Machine Pulldown');
+            expect(api.post).toHaveBeenCalledOnce();
+            await finish();
+            checkChoice();
+            await handleSwapExercise(7, 'Machine Assisted Pull Up');
+            expect(api.post).toHaveBeenCalledTimes(2);
+        });
+
+        it.each([
+            ['sets', '4', '4 sets × 8–12 · Choose assistance · RIR 2'],
+            ['min_rep_range', '6', '3 sets × 6–12 · Choose assistance · RIR 2'],
+            ['max_rep_range', '15', '3 sets × 8–15 · Choose assistance · RIR 2'],
+            ['weight', '20', '3 sets × 8–12 · 20 kg · RIR 2'],
+        ])('keeps a %s saved while an older swap was pending', async (field, value, text) => {
+            renderRow(planRow(PULLDOWN));
+            const finish = holdSwap('Machine Pulldown', 'Machine Assisted Pull Up');
+            edit(field, value).blur();
+            await flushPromises();
+            await finish();
+            expect(workoutPlanState.allExercisesCache[0][field]).toBe(Number(value));
+            expect(line()).toBe(text);
+        });
+
+        it('keeps the routine and order of the row when an older swap ends', async () => {
+            renderRow(planRow({ ...PULLDOWN, exercise_order: 2 }));
+            const { routine } = workoutPlanState.allExercisesCache[0];
+            await holdSwap('Machine Pulldown', 'Machine Assisted Pull Up', { routine: 'Old', exercise_order: 1 })();
+            expect(workoutPlanState.allExercisesCache[0]).toMatchObject({ routine, exercise_order: 2 });
+        });
+
+        it.each([
+            ['a swap', async () => holdSwap('Machine Pulldown', 'Machine Assisted Pull Up')()],
+            ['a sets edit', async () => { edit('sets', '4').blur(); await flushPromises(); edit('sets', '3').blur(); await flushPromises(); }],
+        ])('can clear a weight saved across a redraw after %s', async (name, before) => {
+            renderRow(planRow(name === 'a swap' ? PULLDOWN : ASSISTED));
+            await before();
+            const save = Promise.withResolvers();
+            api.post.mockReturnValueOnce(save.promise);
+            edit('weight', '30').blur();
+            redraw();
+            save.resolve({ ok: true, status: 'success' });
+            await flushPromises();
+            checkNumber('30');
+            api.post.mockClear();
+            const input = edit('weight');
+            expect(input.value).toBe('30');
+            input.value = '0';
+            input.dispatchEvent(new Event('input'));
+            input.blur();
+            await flushPromises();
+            expect(api.post).toHaveBeenCalledExactlyOnceWith('/update_exercise',
+                { id: 7, updates: { weight: '0' } }, expect.anything());
+            checkChoice();
+        });
     });
 
     it('renders each Muscles line with a decorative key, a hidden full label and the value in the current mode', () => {

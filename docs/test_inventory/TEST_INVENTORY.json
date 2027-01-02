@@ -5201,11 +5201,39 @@
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > an assisted machine planned at 0 (#1080) > can clear a weight saved across a redraw after a sets edit"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > an assisted machine planned at 0 (#1080) > can clear a weight saved across a redraw after a swap"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
         "name": "grouped Plan table cells > an assisted machine planned at 0 (#1080) > follows a swap from an assisted machine, also after a later cancelled edit"
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-table.test.js",
         "name": "grouped Plan table cells > an assisted machine planned at 0 (#1080) > follows a swap to an assisted machine, also after a later cancelled edit"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > an assisted machine planned at 0 (#1080) > keeps a max_rep_range saved while an older swap was pending"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > an assisted machine planned at 0 (#1080) > keeps a min_rep_range saved while an older swap was pending"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > an assisted machine planned at 0 (#1080) > keeps a sets saved while an older swap was pending"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > an assisted machine planned at 0 (#1080) > keeps a swap that ends while another routine is shown"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > an assisted machine planned at 0 (#1080) > keeps a weight saved while an older swap was pending"
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-table.test.js",
@@ -5221,6 +5249,10 @@
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > an assisted machine planned at 0 (#1080) > keeps the routine and order of the row when an older swap ends"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
         "name": "grouped Plan table cells > an assisted machine planned at 0 (#1080) > names the choice without a unit, in both systems"
       },
       {
@@ -5230,6 +5262,18 @@
       {
         "file": "static/js/modules/__tests__/workout-plan-table.test.js",
         "name": "grouped Plan table cells > an assisted machine planned at 0 (#1080) > saves numbers both ways between 0 and a chosen assistance"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > an assisted machine planned at 0 (#1080) > sends one swap for a row, also when the table was redrawn"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > an assisted machine planned at 0 (#1080) > updates the visible row when the table was redrawn during a swap from an assisted machine"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > an assisted machine planned at 0 (#1080) > updates the visible row when the table was redrawn during a swap to an assisted machine"
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-table.test.js",
@@ -5491,11 +5535,11 @@
         "file": "static/js/modules/__tests__/workout-plan-state.test.js"
       },
       {
-        "cases": 43,
+        "cases": 54,
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 1055,
+    "total_cases": 1066,
     "total_files": 35
   }
 }

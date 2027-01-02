@@ -17,21 +17,27 @@ function getSwapButtonLoadingMarkup() {
     `;
 }
 
+const planRow = exerciseId => document.querySelector(`tr[data-exercise-id="${exerciseId}"]`);
+
+// A redrawn row has an enabled Swap button while its swap is still pending.
+const pendingSwaps = new Set();
+
 /**
  * Handles the swap/replace exercise action
  * @param {number} exerciseId - The user_selection.id of the exercise to swap
  * @param {string} currentExerciseName - The current exercise name (for display)
  */
 export async function handleSwapExercise(exerciseId, currentExerciseName) {
-    const row = document.querySelector(`tr[data-exercise-id="${exerciseId}"]`);
-    const swapBtn = row?.querySelector('.btn-swap');
-    
-    if (!row || !swapBtn) {
+    if (pendingSwaps.has(exerciseId)) return;
+    const swapBtn = planRow(exerciseId)?.querySelector('.btn-swap');
+
+    if (!swapBtn) {
         console.error('Could not find row or swap button for exercise:', exerciseId);
         return;
     }
-    
+
     // Disable button and show loading state
+    pendingSwaps.add(exerciseId);
     swapBtn.disabled = true;
     const originalIcon = swapBtn.innerHTML;
     swapBtn.innerHTML = getSwapButtonLoadingMarkup();
@@ -49,24 +55,29 @@ export async function handleSwapExercise(exerciseId, currentExerciseName) {
             const oldExercise = responseData.old_exercise;
             const newExercise = responseData.new_exercise;
             
-            // Update the exercise name in the cell
-            const exerciseNameSpan = row.querySelector('.exercise-name');
-            if (exerciseNameSpan) {
-                exerciseNameSpan.textContent = newExercise;
-            }
-            
-            // Update other metadata cells
-            updateRowMetadata(row, updatedRow);
-
-            refreshExerciseMedia(row, updatedRow);
-            row.querySelector('.superset-checkbox')
-                ?.setAttribute('aria-label', `Select ${newExercise} for superset`);
-
-            // A swap only changes metadata. Its snapshot can predate a paired edit.
-            const { rir, rpe, weight, ...metadata } = updatedRow;
+            // A swap only changes metadata. Its snapshot can predate a later edit or reorder.
+            const { routine, exercise_order, sets, min_rep_range, max_rep_range, rir, rpe, weight, ...metadata } = updatedRow;
             const current = updateCachedExercise(exerciseId, metadata);
-            if (current && isAssistedMachine(oldExercise) !== isAssistedMachine(newExercise)) updateRowWeight(row, current);
-            
+
+            // The table can be redrawn during the request. Another routine's tab has no such row.
+            const row = planRow(exerciseId);
+            if (row) {
+                // Update the exercise name in the cell
+                const exerciseNameSpan = row.querySelector('.exercise-name');
+                if (exerciseNameSpan) {
+                    exerciseNameSpan.textContent = newExercise;
+                }
+
+                // Update other metadata cells
+                updateRowMetadata(row, updatedRow);
+
+                refreshExerciseMedia(row, updatedRow);
+                row.querySelector('.superset-checkbox')
+                    ?.setAttribute('aria-label', `Select ${newExercise} for superset`);
+
+                if (current && isAssistedMachine(oldExercise) !== isAssistedMachine(newExercise)) updateRowWeight(row, current);
+            }
+
             // Show success toast with remaining options count
             const remaining = responseData.remaining_options ?? 0;
             const optionsText = remaining === 1 ? '1 option left' : `${remaining} options left`;
@@ -74,8 +85,8 @@ export async function handleSwapExercise(exerciseId, currentExerciseName) {
             notifyVolumeAffectingPlanChange('replace-exercise');
             
             // Brief highlight effect on the row
-            row.classList.add('row-swapped');
-            setTimeout(() => row.classList.remove('row-swapped'), 2000);
+            row?.classList.add('row-swapped');
+            setTimeout(() => row?.classList.remove('row-swapped'), 2000);
             
         } else {
             // Handle specific error reasons
@@ -97,6 +108,7 @@ export async function handleSwapExercise(exerciseId, currentExerciseName) {
         showToast(t.severity, t.message);
     } finally {
         // Restore button state
+        pendingSwaps.delete(exerciseId);
         swapBtn.disabled = false;
         swapBtn.innerHTML = originalIcon;
         swapBtn.classList.remove('loading');
