@@ -14,6 +14,9 @@ MVP scope and guarantees
   ``user_calibration_settings.mode == 'suggest'`` (wired in a later phase).
   This module only writes them, so creating rows here changes no suggestion
   output on its own.
+- **Help is not strength.** On an assisted machine the logged weight is help.
+  It gives a suggestion for that machine, including 0, but never an estimated
+  maximum, a reference lift or another exercise's suggestion (#1121).
 - **One canonical strength formula.** Strength uses :func:`epley_1rm` and
   next-target decisions delegate to :func:`decide_progression_target` — no
   second e1RM formula and no duplicated progression engine.
@@ -43,6 +46,7 @@ from utils.profile_estimator import (
     log_draft_effort,
 )
 from utils.progression_plan import decide_progression_target, progression_preferences
+from utils.workout_log import is_assisted_bodyweight_exercise
 
 logger = get_logger()
 
@@ -319,7 +323,7 @@ def get_related_calibration_candidate(
         return None
 
     target_name = target_exercise_row.get("exercise_name") or ""
-    if not target_name.strip():
+    if not target_name.strip() or is_assisted_bodyweight_exercise(target_name):
         return None
 
     now = now or _utcnow()
@@ -364,6 +368,8 @@ def get_related_calibration_candidate(
 
     candidates: list[dict[str, Any]] = []
     for row in rows:
+        if is_assisted_bodyweight_exercise(row["source_exercise_name"]):
+            continue
         if row.get("source_confidence") not in USABLE_SUGGEST_CONFIDENCES:
             continue
         if int(row.get("source_sample_count") or 0) < MIN_RELATED_LOGS:
@@ -466,8 +472,10 @@ def _valid_logs_for_exercise(
 
     Learning is from *actual performance*, so only ``scored_*`` data counts; a
     log without a scored weight and a scored top-set rep count is incomplete
-    and ignored (plan non-goal: don't learn from incomplete logs).
+    and ignored (plan non-goal: don't learn from incomplete logs). A weight of 0
+    counts on an assisted machine only, where it means no help.
     """
+    zero_counts = is_assisted_bodyweight_exercise(exercise_name)
     rows = db.fetch_all(
         """
         SELECT id, scored_weight, scored_max_reps, scored_min_reps,
@@ -490,21 +498,19 @@ def _valid_logs_for_exercise(
             reps = int(reps)
         except (TypeError, ValueError):
             continue
-        if weight <= 0 or reps <= 0:
+        if weight < 0 or (weight == 0 and not zero_counts) or reps <= 0:
             continue
         valid.append(row)
     return valid
 
 
 def _variance_within_high_band(e1rms: list[float]) -> bool:
-    vals = [v for v in e1rms if v > 0]
-    if len(vals) < 2:
+    """Zeros are logged sets without help on an assisted machine, so they count."""
+    if len(e1rms) < 2:
         return True
-    mean = sum(vals) / len(vals)
-    if mean <= 0:
-        return False
-    spread_pct = (max(vals) - min(vals)) / mean * 100
-    return spread_pct <= MAX_E1RM_VARIANCE_PCT_HIGH
+    spread = max(e1rms) - min(e1rms)
+    mean = sum(e1rms) / len(e1rms)
+    return spread == 0 or spread / mean * 100 <= MAX_E1RM_VARIANCE_PCT_HIGH
 
 
 def _classify_confidence(
@@ -601,22 +607,16 @@ def resolve_promotion_target(
     (``last_log_id``) still carries a usable scored top set. The measured top
     set is basis-converted into the slug's load basis — no estimator math and no
     rounding to equipment increments (reference lifts hold raw user values).
+    Help on an assisted machine is never a reference lift.
     """
-    if not exercise_name or not exercise_name.strip():
+    if not exercise_name or not exercise_name.strip() or is_assisted_bodyweight_exercise(exercise_name):
         return None
     row = get_learned_calibration(exercise_name, db=db)
     if not row or row.get("confidence") not in USABLE_SUGGEST_CONFIDENCES:
         return None
 
     canonical_name = row.get("exercise_name") or exercise_name
-    exercise_row = db.fetch_one(
-        """
-        SELECT exercise_name, primary_muscle_group, equipment, mechanic, movement_pattern
-        FROM exercises
-        WHERE exercise_name = ? COLLATE NOCASE
-        """,
-        (canonical_name,),
-    )
+    exercise_row = _catalog_row(canonical_name, db)
     if not exercise_row or classify_tier(exercise_row) == "excluded":
         return None
     lift_key, match_origin = direct_lift_match(canonical_name, exercise_row.get("equipment"))
@@ -733,7 +733,9 @@ def get_calibration_dashboard(*, db: DatabaseHandler) -> dict[str, Any]:
     round-trip (plan §"Phase 2C / Route contract"), and ``last_observed_day``:
     the local ``YYYY-MM-DD`` the table shows, or ``None``. Never mutates state.
     """
-    learned = list_learned_calibrations(db=db)
+    learned = [present_learned_calibration(row, db=db) for row in list_learned_calibrations(db=db)]
+    # A logged 0 can be newer than the stored date. The sort keeps the name order within a date.
+    learned.sort(key=lambda row: row["last_observed_at"] or "", reverse=True)
     for row in learned:
         # last_observed_at holds the same instant as workout_log.created_at, so it
         # takes the same reporting day as Fatigue, Session Summary and export (#859).
@@ -766,6 +768,37 @@ def get_calibration_dashboard(*, db: DatabaseHandler) -> dict[str, Any]:
     }
 
 
+def _catalog_row(exercise_name: str, db: DatabaseHandler) -> Optional[dict[str, Any]]:
+    return db.fetch_one(
+        """
+        SELECT exercise_name, primary_muscle_group, equipment, mechanic, movement_pattern
+        FROM exercises
+        WHERE exercise_name = ? COLLATE NOCASE
+        """,
+        (exercise_name,),
+    )
+
+
+def present_learned_calibration(row: dict[str, Any], *, db: DatabaseHandler) -> dict[str, Any]:
+    """Return a stored row as it may be shown or suggested. Writes nothing.
+
+    Records saved before #1121 treat help on an assisted machine as strength and
+    skip a logged 0. Here they lose the maximum and the reference lift, and when
+    the newest complete log is a 0 they follow the log. Other values stay as
+    stored. The result has exactly the keys of ``row``.
+    """
+    name = row["exercise_name"]
+    if not is_assisted_bodyweight_exercise(name):
+        return row
+    fields: dict[str, Any] = {"lift_key": None, "estimated_1rm": None}
+    logs = _valid_logs_for_exercise(name, db)
+    if logs and float(logs[0]["scored_weight"]) == 0:
+        # Confidence is a snapshot from the last save, so a read must not age it.
+        saved_at = _parse_dt(row.get("updated_at")) or _utcnow()
+        fields.update(_calculate_calibration(_catalog_row(name, db), db=db, now=saved_at) or {})
+    return {key: fields.get(key, value) for key, value in row.items()}
+
+
 def update_calibration_for_exercise(
     exercise_name: str, *, db: DatabaseHandler, now: Optional[datetime] = None, commit: bool = True
 ) -> Optional[dict[str, Any]]:
@@ -779,24 +812,25 @@ def update_calibration_for_exercise(
     if not exercise_name or not exercise_name.strip():
         return None
     exercise_name = exercise_name_for_lookup(exercise_name, db)
-    now = now or _utcnow()
-
-    exercise_row = db.fetch_one(
-        """
-        SELECT exercise_name, primary_muscle_group, equipment, mechanic, movement_pattern
-        FROM exercises
-        WHERE exercise_name = ? COLLATE NOCASE
-        """,
-        (exercise_name,),
-    )
-    if not exercise_row or classify_tier(exercise_row) == "excluded":
+    payload = _calculate_calibration(_catalog_row(exercise_name, db), db=db, now=now or _utcnow())
+    if payload is None:
         _delete_calibration(exercise_name, db=db, commit=commit)
+    else:
+        _upsert_calibration(payload, db=db, commit=commit)
+    return payload
+
+
+def _calculate_calibration(
+    exercise_row: Optional[dict[str, Any]], *, db: DatabaseHandler, now: datetime
+) -> Optional[dict[str, Any]]:
+    """Calculate the learned payload from the log without saving it, or ``None``."""
+    if not exercise_row or classify_tier(exercise_row) == "excluded":
         return None
 
     canonical_name = exercise_row["exercise_name"]
+    assisted = is_assisted_bodyweight_exercise(canonical_name)
     valid_logs = _valid_logs_for_exercise(canonical_name, db)
     if not valid_logs:
-        _delete_calibration(canonical_name, db=db, commit=commit)
         return None
 
     e1rms = [
@@ -840,10 +874,11 @@ def update_calibration_for_exercise(
         suggested_rir = suggested_rpe = None
     payload = {
         "exercise_name": canonical_name,
-        "lift_key": match_direct_lift_key(canonical_name, exercise_row.get("equipment")),
+        "lift_key": None if assisted else match_direct_lift_key(canonical_name, exercise_row.get("equipment")),
         "primary_muscle": normalize_muscle(exercise_row.get("primary_muscle_group")),
-        "estimated_1rm": round(e1rms[0], 2),
-        "suggested_weight": decision["suggested_weight"],
+        "estimated_1rm": None if assisted else round(e1rms[0], 2),
+        # No help left to remove. The metric step still adds help until #1120.
+        "suggested_weight": 0.0 if assisted and weight == 0 else decision["suggested_weight"],
         "suggested_min_reps": decision["suggested_min_reps"],
         "suggested_max_reps": decision["suggested_max_reps"],
         "suggested_rir": suggested_rir,
@@ -856,7 +891,6 @@ def update_calibration_for_exercise(
         ),
         "source": CALIBRATION_SOURCE,
     }
-    _upsert_calibration(payload, db=db, commit=commit)
     return payload
 
 

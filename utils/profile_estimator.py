@@ -433,11 +433,14 @@ def _lookup_learned_calibration(
         USABLE_SUGGEST_CONFIDENCES,
         get_calibration_mode,
         get_learned_calibration,
+        present_learned_calibration,
     )
 
     if get_calibration_mode(db=db) != "suggest":
         return None
     row = get_learned_calibration(exercise_name, db=db)
+    if row:
+        row = present_learned_calibration(row, db=db)
     if not row or row.get("confidence") not in USABLE_SUGGEST_CONFIDENCES:
         return None
     if row.get("suggested_weight") is None:
