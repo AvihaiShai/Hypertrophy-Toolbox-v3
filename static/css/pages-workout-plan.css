@@ -1666,6 +1666,13 @@ svg[id^="body-posterior-hypertrophy-advanced"] .muscle-region.partial {
 .workout-plan-table .is-num { text-align: end; }
 
 .workout-plan-table .ui-field { text-align: center; }
+/* "Choose assistance" replaces a planned 0 on an assisted machine and takes two lines. */
+.workout-plan-table .is-num .ui-field.weight-choice {
+    padding-inline: 0;
+    font-size: 12px;
+    line-height: 16px;
+    white-space: normal;
+}
 .workout-plan-table .editable input {
     width: 100%;
     min-width: 0;

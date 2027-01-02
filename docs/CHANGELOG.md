@@ -2,6 +2,13 @@
 
 All notable changes to Hypertrophy Toolbox v3.
 
+## Unreleased - 2027-01-02
+
+### Starter Plan weights
+
+- [#1080](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/1080) fits the starting weight to the chosen exercise, in metric and imperial. Dumbbells in the main patterns start at half, per hand. Lunges, split squats and step-ups start at half the squat load. Band, TRX and BOSU Ball exercises, pull-ups, dips, assisted machines and one-leg hinges start at 0. No starting weight goes up, and ordinary barbell, cable and machine lifts keep theirs.
+- An assisted machine planned at 0 reads "Choose assistance" on Workout Plan and Workout Log, and the log shows no weight comparison for it. Weight × reps volume of new plans drops accordingly. Sets, effective sets, saved plans and saved logs do not change.
+
 ## Unreleased - 2026-12-30
 
 ### Starter Plan movement patterns

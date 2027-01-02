@@ -256,8 +256,8 @@
     "total_tests": 1464
   },
   "pytest": {
-    "collected_deterministic": 8623,
-    "deterministic_files": 213,
+    "collected_deterministic": 8679,
+    "deterministic_files": 214,
     "environment_dependent_files": [
       {
         "file": "tests/test_guard_destructive_command.py",
@@ -946,6 +946,10 @@
         "tests": 106
       },
       {
+        "file": "tests/test_starter_plan_weights.py",
+        "tests": 37
+      },
+      {
         "file": "tests/test_static_cache_policy.py",
         "tests": 12
       },
@@ -1087,11 +1091,11 @@
       },
       {
         "file": "tests/test_workout_log_routes.py",
-        "tests": 103
+        "tests": 107
       },
       {
         "file": "tests/test_workout_log_utils.py",
-        "tests": 30
+        "tests": 45
       },
       {
         "file": "tests/test_workout_plan_routes.py",
@@ -1122,7 +1126,7 @@
         "tests": 41
       }
     ],
-    "total_files": 214
+    "total_files": 215
   },
   "schema_version": 2,
   "vitest": {
@@ -4321,6 +4325,18 @@
       },
       {
         "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "a planned 0 on an assisted machine (#1080) > adds no comparison when help is logged, and reps still count as progress"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "a planned 0 on an assisted machine (#1080) > keeps the number and the comparison for a planned weight and for an ordinary exercise at 0"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "a planned 0 on an assisted machine (#1080) > reads \"Choose assistance\" without a unit or a comparison, in both systems"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
         "name": "logged effort > Escape restores historical effort after spinner"
       },
       {
@@ -5185,6 +5201,38 @@
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > an assisted machine planned at 0 (#1080) > follows a swap from an assisted machine, also after a later cancelled edit"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > an assisted machine planned at 0 (#1080) > follows a swap to an assisted machine, also after a later cancelled edit"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > an assisted machine planned at 0 (#1080) > keeps the number for an assisted machine with a weight"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > an assisted machine planned at 0 (#1080) > keeps the number for an assisted machine with no weight"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > an assisted machine planned at 0 (#1080) > keeps the number for an ordinary exercise at 0"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > an assisted machine planned at 0 (#1080) > names the choice without a unit, in both systems"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > an assisted machine planned at 0 (#1080) > opens the editor on 0, and Escape or an untouched blur restores the text without a write"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > an assisted machine planned at 0 (#1080) > saves numbers both ways between 0 and a chosen assistance"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
         "name": "grouped Plan table cells > an edit of a row that is no longer in the plan (#1100) > leaves every other refusal with its own message and no reload"
       },
       {
@@ -5423,7 +5471,7 @@
         "file": "static/js/modules/__tests__/workout-controls-persistence.test.js"
       },
       {
-        "cases": 43,
+        "cases": 46,
         "file": "static/js/modules/__tests__/workout-log.test.js"
       },
       {
@@ -5443,11 +5491,11 @@
         "file": "static/js/modules/__tests__/workout-plan-state.test.js"
       },
       {
-        "cases": 35,
+        "cases": 43,
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 1044,
+    "total_cases": 1055,
     "total_files": 35
   }
 }

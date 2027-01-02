@@ -25,6 +25,7 @@ import { workoutPlanState } from '../workout-plan-state.js';
 import {
     configureWorkoutPlanTable,
     handleViewModeChange,
+    initializePlanDetails,
     initializeRoutineTabs,
     transformMuscleDisplay,
     updateRoutineTabs,
@@ -491,6 +492,92 @@ describe('grouped Plan table cells', () => {
         await pending;
         expect(workoutPlanState.allExercisesCache[0].exercise).toBe('Barbell Curl');
         checkEffort(1, 9);
+    });
+
+    describe('an assisted machine planned at 0 (#1080)', () => {
+        const ASSISTED = { exercise: 'Machine Assisted Pull Up', weight: 0 };
+        const weight = () => cell('weight').querySelector('button');
+        const line = () => document.querySelector('tr[data-exercise-id="7"] .plan-prescription').textContent;
+
+        function show(system) {
+            document.documentElement.dataset.measurementSystem = system;
+            document.dispatchEvent(new Event('measurements:changed'));
+        }
+
+        function checkChoice() {
+            expect(weight().textContent).toBe('Choose assistance');
+            expect(weight().getAttribute('aria-label')).toBe('Edit Weight: Choose assistance');
+            expect(line()).toBe('3 sets × 8–12 · Choose assistance · RIR 2');
+        }
+
+        function checkNumber(text, unit = 'kg') {
+            expect(weight().textContent).toBe(text);
+            expect(weight().getAttribute('aria-label')).toBe(`Edit Weight: ${text} ${unit}`);
+            expect(line()).toBe(`3 sets × 8–12 · ${text} ${unit} · RIR 2`);
+        }
+
+        beforeEach(() => {
+            initializePlanDetails();
+            api.post.mockResolvedValue({ ok: true, status: 'success' });
+        });
+
+        afterEach(() => { delete document.documentElement.dataset.measurementSystem; });
+
+        it('names the choice without a unit, in both systems', () => {
+            renderRow(planRow(ASSISTED));
+            checkChoice();
+            for (const system of ['imperial', 'metric']) {
+                show(system);
+                checkChoice();
+            }
+        });
+
+        it.each([
+            ['an ordinary exercise at 0', { exercise: 'Weighted Pull Ups', weight: 0 }, '0', '0'],
+            ['an assisted machine with a weight', { ...ASSISTED, weight: 20 }, '20', '44.09'],
+            ['an assisted machine with no weight', { ...ASSISTED, weight: null }, 'N/A', 'N/A'],
+        ])('keeps the number for %s', (_name, overrides, kg, lb) => {
+            renderRow(planRow(overrides));
+            checkNumber(kg);
+            show('imperial');
+            checkNumber(lb, 'lb');
+        });
+
+        it('opens the editor on 0, and Escape or an untouched blur restores the text without a write', () => {
+            renderRow(planRow(ASSISTED));
+            for (const close of [input => key(input, 'Escape'), input => input.blur()]) {
+                const input = edit('weight');
+                expect(input.value).toBe('0');
+                close(input);
+                checkChoice();
+            }
+            expect(api.post).not.toHaveBeenCalled();
+        });
+
+        it('saves numbers both ways between 0 and a chosen assistance', async () => {
+            renderRow(planRow(ASSISTED));
+            for (const [value, check] of [['30', () => checkNumber('30')], ['0', checkChoice]]) {
+                edit('weight', value).blur();
+                await flushPromises();
+                expect(api.post).toHaveBeenCalledExactlyOnceWith('/update_exercise',
+                    { id: 7, updates: { weight: value } }, expect.anything());
+                expect(workoutPlanState.allExercisesCache[0].weight).toBe(Number(value));
+                check();
+                api.post.mockClear();
+            }
+        });
+
+        it.each([
+            ['to an assisted machine', 'Machine Pulldown', 'Machine Assisted Pull Up', checkChoice],
+            ['from an assisted machine', 'Machine Assisted Pull Up', 'Machine Pulldown', () => checkNumber('0')],
+        ])('follows a swap %s, also after a later cancelled edit', async (_name, from, to, check) => {
+            renderRow(planRow({ exercise: from, weight: 0 }));
+            api.post.mockResolvedValue({ data: { updated_row: { ...REPLACEMENT, exercise: to, weight: 0 }, old_exercise: from, new_exercise: to } });
+            await handleSwapExercise(7, from);
+            check();
+            key(edit('weight'), 'Escape');
+            check();
+        });
     });
 
     it('renders each Muscles line with a decorative key, a hidden full label and the value in the current mode', () => {

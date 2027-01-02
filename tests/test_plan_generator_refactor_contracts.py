@@ -293,6 +293,7 @@ def test_novice_main_lift_still_repeats_across_days(monkeypatch):
 
 def test_plan_whose_selection_has_no_repeat_is_unchanged_for_a_fixed_seed(monkeypatch):
     """A plan whose selection has no repeat is unchanged. Recorded before issue #1084 was fixed.
+    Issue #1080 later set Pull Up to 0 and Lunge to half. The picks and their order are the same.
 
     Fewer random draws would change later picks. Keep this without a time budget, which
     can trim a repeated row away and hide a repeat in the selection.
@@ -323,20 +324,20 @@ def test_plan_whose_selection_has_no_repeat_is_unchanged_for_a_fixed_seed(monkey
             ("Chest Press", 3, 6, 10, 2, 8.0, 40.0, 1),
             ("Seal Row", 3, 6, 10, 2, 8.0, 35.0, 2),
             ("Arnold Press", 3, 6, 10, 2, 8.0, 30.0, 3),
-            ("Pull Up", 2, 10, 15, 2, 8.0, 35.0, 4),
+            ("Pull Up", 2, 10, 15, 2, 8.0, 0.0, 4),
             ("Bicep Curl", 2, 10, 15, 2, 8.0, 7.5, 5),
             ("Skull Crusher", 2, 10, 15, 2, 8.0, 5.0, 6),
         ],
         "GYM - Upper Lower - Lower 1": [
             ("Squat", 4, 6, 10, 2, 8.0, 40.0, 1),
             ("Deadlift", 3, 6, 10, 2, 8.0, 50.0, 2),
-            ("Lunge", 2, 10, 15, 2, 8.0, 40.0, 3),
+            ("Lunge", 2, 10, 15, 2, 8.0, 20.0, 3),
             ("Leg Extension", 2, 10, 15, 2, 8.0, 20.0, 4),
             ("Calf Raise", 2, 10, 15, 2, 8.0, 30.0, 5),
             ("Pallof Hold", 2, 10, 20, 3, 7.0, 0.0, 6),
         ],
         "GYM - Upper Lower - Upper 2": [
-            ("Pull Up", 3, 6, 10, 2, 8.0, 35.0, 1),
+            ("Pull Up", 3, 6, 10, 2, 8.0, 0.0, 1),
             ("Arnold Press", 3, 6, 10, 2, 8.0, 30.0, 2),
             ("Bench Press", 2, 10, 15, 2, 8.0, 40.0, 3),
             ("Seal Row", 3, 6, 10, 2, 8.0, 35.0, 4),

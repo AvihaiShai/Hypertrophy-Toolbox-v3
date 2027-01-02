@@ -9,19 +9,21 @@ vi.mock('../summary.js', () => ({ fetchWeeklySummary: vi.fn(), fetchSessionSumma
 vi.mock('../fetch-wrapper.js', () => ({ api: { post: vi.fn() } }));
 
 // templates/workout_log.html. Include every cell moved by placeRecordCells.
-function record(id, rir, rpe) {
+function record(id, rir, rpe, { planned = '30', weight = '', assisted = false } = {}) {
     const metrics = ['min_reps', 'max_reps', 'rir', 'rpe', 'weight'];
-    const target = { rir: '1', rpe: '7.0', weight: '30' };
-    const scored = { rir, rpe };
-    return `<tr class="ui-record-card" data-log-id="${id}" data-main-rpe="${rpe !== ''}" data-assisted-bodyweight="false">
+    const target = { max_reps: '10', rir: '1', rpe: '7.0', weight: planned };
+    const scored = { rir, rpe, weight };
+    return `<tr class="ui-record-card" data-log-id="${id}" data-main-rpe="${rpe !== ''}" data-assisted-bodyweight="${assisted}">
         <td data-key="number"><button class="log-details" aria-expanded="false">Details</button></td>
         <td data-key="routine">A</td>
         <td data-key="exercise"><div class="log-exercise"><span class="exercise-name">Curl ${id}</span>
             <button class="log-play-video-btn"></button></div></td>
         ${['sets', ...metrics].map(key => `<td data-key="planned_${key}" data-sort-value="${target[key] ?? ''}">
+            ${key === 'sets' ? `<span class="log-prescription">3 sets · <span data-prescribed-kg="${planned}">${planned} kg</span></span>` : ''}
             <span data-field="planned_${key}">${target[key] ?? '--'}</span></td>`).join('')}
         ${metrics.map(key => `<td class="editable scored-cell" data-key="scored_${key}" data-field="scored_${key}"
-            data-label="Logged ${key}" data-sort-value="${scored[key] ?? ''}">
+            data-label="Logged ${key}" ${key in scored ? `data-sort-value="${scored[key]}"` : ''}>
+            <span class="log-field-label">${key}</span>
             <div class="scored-value-container">
             <input type="number" class="ui-field-input editable-input number-input" min="0"
                 aria-label="Logged ${key} for Curl ${id}" value="${scored[key] ?? ''}" style="display: none;"
@@ -77,7 +79,11 @@ beforeEach(async () => {
     document.body.innerHTML = `<div class="workout-log-page"><div class="progression-legend"></div>
         <button id="import-from-plan-btn">Import Current Workout Plan</button>
         <table class="workout-log-table"><thead><tr><th><button data-sort-field="scored_rpe">RPE<i></i></button></th></tr></thead>
-            <tbody>${record(11, '', '')}${record(22, '1', '7.0')}${record(33, '', '8.5')}</tbody>
+            <tbody>${record(11, '', '')}${record(22, '1', '7.0')}${record(33, '', '8.5')}
+                ${record(41, '1', '7.0', { planned: '0.0', weight: '30.0', assisted: true })}
+                ${record(42, '1', '7.0', { planned: '0.0', weight: '0.0', assisted: true })}
+                ${record(43, '1', '7.0', { planned: '20.0', weight: '30.0', assisted: true })}
+                ${record(44, '1', '7.0', { planned: '0.0', weight: '30.0' })}</tbody>
         </table></div>`;
     media = { matches: false, addEventListener: vi.fn() };
     vi.stubGlobal('matchMedia', () => media);
@@ -126,6 +132,57 @@ describe('unconfirmed Workout Log saves', () => {
         expect(target.value).toBe('2026-03-01');
         expect(showToast).toHaveBeenCalledExactlyOnceWith('error',
             'Could not confirm whether the progression date was saved. Reload the log to check.');
+    });
+});
+
+// Rows 41 and 42: an assisted machine planned at 0. 43: the same with a planned
+// weight. 44: an ordinary exercise planned at 0.
+describe('a planned 0 on an assisted machine (#1080)', () => {
+    const planned = id => row(id).querySelector('[data-field="planned_weight"]');
+    const line = id => row(id).querySelector('[data-prescribed-kg]');
+    const mark = id => cell('weight', id).querySelector('.progression-indicator')?.title;
+
+    function show(system) {
+        document.documentElement.dataset.measurementSystem = system;
+        document.dispatchEvent(new Event('measurements:changed'));
+    }
+
+    afterEach(() => { delete document.documentElement.dataset.measurementSystem; });
+
+    it('reads "Choose assistance" without a unit or a comparison, in both systems', () => {
+        for (const system of ['metric', 'imperial', 'metric']) {
+            show(system);
+            for (const id of [41, 42]) {
+                expect([planned(id).textContent, line(id).textContent]).toEqual(['Choose assistance', 'Choose assistance']);
+                expect(mark(id)).toBeUndefined();
+                expect(planned(id).closest('td').dataset.sortValue).toBe('0.0');
+                expect(line(id).dataset.prescribedKg).toBe('0.0');
+            }
+        }
+    });
+
+    it('keeps the number and the comparison for a planned weight and for an ordinary exercise at 0', () => {
+        expect([planned(43).textContent, line(43).textContent, mark(43)])
+            .toEqual(['20.0', '20.0 kg', 'Assistance increased (+10.0kg assistance)']);
+        expect([planned(44).textContent, line(44).textContent, mark(44)])
+            .toEqual(['0.0', '0.0 kg', 'Weight increased! (+30.0kg)']);
+        show('imperial');
+        expect([planned(44).textContent, line(44).textContent, mark(44)])
+            .toEqual(['0', '0 lb', 'Weight increased! (+66.14lb)']);
+    });
+
+    it('adds no comparison when help is logged, and reps still count as progress', async () => {
+        edit('weight', '35', 41).blur();
+        await settle();
+        expect(api.post).toHaveBeenCalledTimes(1);
+        expect(Number(api.post.mock.calls[0][1].updates.scored_weight)).toBe(35);
+        expect(text('weight', 41)).toBe('35');
+        expect(mark(41)).toBeUndefined();
+        expect(row(41).querySelector('.badge').textContent).toBe('Pending');
+
+        edit('max_reps', '11', 41).blur();
+        await settle();
+        expect(row(41).querySelector('.badge').textContent).toBe('Achieved');
     });
 });
 

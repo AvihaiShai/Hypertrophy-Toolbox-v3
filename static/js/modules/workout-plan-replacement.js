@@ -1,7 +1,8 @@
 import { showToast } from './toast.js';
 import { api } from './fetch-wrapper.js';
 import { notifyVolumeAffectingPlanChange, reportPlanRowGone } from './workout-plan-events.js';
-import { reloadPlanList, updateCachedExercise, updateRowMetadata } from './workout-plan-table.js';
+import { isAssistedMachine } from './assisted-machines.js';
+import { reloadPlanList, updateCachedExercise, updateRowMetadata, updateRowWeight } from './workout-plan-table.js';
 import { refreshExerciseMedia } from './workout-plan-media.js';
 import { buildReplacePayload, resolveSwapErrorToast } from './workout-plan-helpers.js';
 
@@ -62,8 +63,9 @@ export async function handleSwapExercise(exerciseId, currentExerciseName) {
                 ?.setAttribute('aria-label', `Select ${newExercise} for superset`);
 
             // A swap only changes metadata. Its snapshot can predate a paired edit.
-            const { rir, rpe, ...metadata } = updatedRow;
-            updateCachedExercise(exerciseId, metadata);
+            const { rir, rpe, weight, ...metadata } = updatedRow;
+            const current = updateCachedExercise(exerciseId, metadata);
+            if (current && isAssistedMachine(oldExercise) !== isAssistedMachine(newExercise)) updateRowWeight(row, current);
             
             // Show success toast with remaining options count
             const remaining = responseData.remaining_options ?? 0;

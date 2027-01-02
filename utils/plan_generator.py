@@ -7,9 +7,11 @@ and evidence-based programming principles.
 from __future__ import annotations
 
 import random
+import re
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Set, Tuple
 
+from utils._profile_estimator.constants import default_weight_for
 from utils._profile_estimator.core_math import classify_tier, round_weight
 from utils.database import DatabaseHandler, _DB_LOCK
 from utils.exercise_labels import EQUIPMENT, MUSCLES
@@ -135,6 +137,37 @@ SUBPATTERN_WEIGHT_MULTIPLIERS: Dict[str, float] = {
     MovementSubpattern.HIP_ABDUCTION.value: 0.6,
     MovementSubpattern.HIP_ADDUCTION.value: 0.6,
 }
+
+# The loads above are totals for both legs and both hands. The rules below fit them to the
+# chosen exercise (issue #1080).
+_MAIN_PATTERNS = frozenset({
+    MovementPattern.SQUAT, MovementPattern.HINGE,
+    MovementPattern.HORIZONTAL_PUSH, MovementPattern.VERTICAL_PUSH,
+    MovementPattern.HORIZONTAL_PULL, MovementPattern.VERTICAL_PULL,
+})
+_ONE_LEG_NAME = re.compile(r"\b(?:(?:single|one)[\s-]+leg(?:ged)?|figure[\s-]+four)\b", re.IGNORECASE)
+
+
+def _starts_without_load(pattern: MovementPattern, exercise: Dict[str, Any]) -> bool:
+    """True when no sensible starting number exists, so the user chooses one."""
+    # No kg scale: the same list as the Plan page's own starting weight.
+    if default_weight_for(exercise.get("equipment")) == 0.0:
+        return True
+    name = exercise.get("exercise_name") or ""
+    # Added load or machine assistance. Machine Dips is a weight machine.
+    if exercise.get("movement_subpattern") in (MovementSubpattern.PULLUP.value, MovementSubpattern.DIP.value):
+        return name != "Machine Dips"
+    return pattern is MovementPattern.HINGE and _ONE_LEG_NAME.search(name) is not None
+
+
+def _exercise_load_factor(pattern: MovementPattern, exercise: Dict[str, Any]) -> float:
+    """Share of the whole-lift total that fits the exercise, as the app records it."""
+    factor = 1.0
+    if exercise.get("movement_subpattern") == MovementSubpattern.UNILATERAL_SQUAT.value:
+        factor *= 0.5  # Deliberately light, not a measured ratio.
+    if pattern in _MAIN_PATTERNS and normalize_equipment(exercise.get("equipment")) == "Dumbbells":
+        factor *= 0.5  # Dumbbells are recorded per hand.
+    return factor
 
 
 MUSCLE_TO_PATTERNS: Dict[str, Dict[str, Any]] = {
@@ -741,8 +774,8 @@ class PrescriptionCalculator:
         """
         Get estimated starting weight based on movement pattern and experience level.
 
-        An exercise whose equipment is Bodyweight starts with no added load in
-        both measurement systems, whatever the pattern or subpattern.
+        The slot gives the whole-lift total. The chosen exercise can set it to 0 or
+        reduce it, the same way in both measurement systems. It never raises it.
 
         Args:
             pattern: The movement pattern (e.g., SQUAT, HORIZONTAL_PUSH)
@@ -752,7 +785,8 @@ class PrescriptionCalculator:
         Returns:
             Estimated starting weight in kilograms (kg)
         """
-        if exercise and normalize_equipment(exercise.get("equipment")) == "Bodyweight":
+        row = exercise or {}
+        if _starts_without_load(pattern, row):
             return 0.0
 
         experience = self.config.experience_level
@@ -768,9 +802,10 @@ class PrescriptionCalculator:
             if multiplier == 0.0:
                 return 0.0  # Bodyweight
             base_weight *= multiplier
-        
+
+        base_weight *= _exercise_load_factor(pattern, row)
+
         if self.config.measurement_system == "imperial":
-            row = exercise or {}
             return round_weight(base_weight, row.get("equipment"), classify_tier(row),
                                 measurement_system=self.config.measurement_system)
 

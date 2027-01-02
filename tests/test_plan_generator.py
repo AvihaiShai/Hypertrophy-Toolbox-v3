@@ -76,10 +76,11 @@ def test_imperial_starter_weight_unchanged_for_reclassified_barbell(experience):
 @pytest.mark.parametrize(
     "name", ["Barbell Incline Bench Press", "Dumbbell Incline Bench Press", "Incline Dumbbell Press"]
 )
-def test_imperial_starter_weight_unchanged_for_978_complex_inclines(experience, name):
+def test_imperial_starter_weight_ignores_978_complex_tier(experience, name):
     """Issue #978: the three standard incline names become complex. Horizontal-push
     bases are at least 40 kg (about 88 lb), above the 45 lb barbell floor, and
-    dumbbells have no floor, so the generated load equals the accessory-tier load."""
+    dumbbells have no floor, so the generated load equals the accessory-tier load.
+    The two dumbbell names start at half, per hand (issue #1080)."""
     from tests.suggestion_support import seed_row
     from utils.movement_patterns import derive_missing_patterns
     from utils.plan_generator import ESTIMATED_WEIGHTS
@@ -93,6 +94,8 @@ def test_imperial_starter_weight_unchanged_for_978_complex_inclines(experience, 
     assert pattern is MovementPattern.HORIZONTAL_PUSH
     base = ESTIMATED_WEIGHTS[pattern.value][experience]
     assert base >= 40.0
+    if row["equipment"] == "Dumbbells":
+        base /= 2
     assert calculator.get_estimated_weight(pattern, exercise=row) == round_weight(
         base, row["equipment"], "accessory", measurement_system="imperial"
     )
@@ -129,16 +132,16 @@ def test_bodyweight_starter_load_is_zero(measurement_system, experience, equipme
         (MovementPattern.UPPER_ISOLATION, MovementSubpattern.LATERAL_RAISE, {"equipment": "Dumbbells"}, 5.0),
         # 20 kg x 0.8 = 16 kg, which the 2.5 kg step rounds to 15.
         (MovementPattern.LOWER_ISOLATION, MovementSubpattern.LEG_CURL, {"equipment": "Machine"}, 15.0),
-        # Band and Trx keep their pattern load: only Bodyweight becomes zero.
-        (MovementPattern.HORIZONTAL_PULL, None, {"equipment": "Band"}, 35.0),
-        (MovementPattern.HORIZONTAL_PUSH, None, {"equipment": "Trx"}, 40.0),
+        # Issue #1080: Band and Trx have no kg scale, so they start at 0 as on the Plan page.
+        (MovementPattern.HORIZONTAL_PULL, None, {"equipment": "Band"}, 0.0),
+        (MovementPattern.HORIZONTAL_PUSH, None, {"equipment": "Trx"}, 0.0),
         (MovementPattern.SQUAT, None, {"equipment": None}, 40.0),
         (MovementPattern.SQUAT, None, None, 40.0),
     ],
 )
 def test_metric_weighted_starter_loads_keep_their_rounding(pattern, subpattern, exercise, expected_kg):
-    """Issue #1075: only Bodyweight becomes zero. Every other metric starter
-    load keeps the 2.5 kg step and does not move to the equipment grid."""
+    """Issue #1075: a metric starter load keeps the 2.5 kg step and does not
+    move to the equipment grid."""
     calculator = PrescriptionCalculator(GeneratorConfig(experience_level="novice", measurement_system="metric"))
     assert calculator.get_estimated_weight(pattern, subpattern, exercise=exercise) == expected_kg
 

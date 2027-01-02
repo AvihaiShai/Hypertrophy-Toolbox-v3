@@ -8,6 +8,7 @@ Covers workout log data fetching and progression checking with focus on:
 """
 import pytest
 from utils.workout_log import (
+    ASSISTED_BODYWEIGHT_EXERCISES,
     check_progression,
     get_weight_progression_indicator,
     get_workout_logs,
@@ -357,6 +358,31 @@ class TestAssistedBodyweightHelpers:
         assert indicator["icon"] == "fa-arrow-down"
         assert indicator["class"] == "text-danger"
         assert "Assistance increased" in indicator["title"]
+
+    @pytest.mark.parametrize("scored", [0.0, 30.0])
+    @pytest.mark.parametrize("exercise_name", sorted(ASSISTED_BODYWEIGHT_EXERCISES))
+    def test_planned_zero_assistance_has_no_indicator(self, exercise_name, scored):
+        """Issue #1080: a planned 0 on an assisted machine is no target to compare with."""
+        assert get_weight_progression_indicator(exercise_name, 0.0, scored) is None
+        planned = get_weight_progression_indicator(exercise_name, 20.0, scored)
+        assert planned is not None
+        assert "Assistance" in planned["title"]
+
+    @pytest.mark.parametrize("exercise_name", ["Weighted Pull Ups", "Machine Pulldown"])
+    def test_planned_zero_load_keeps_its_indicator(self, exercise_name):
+        indicator = get_weight_progression_indicator(exercise_name, 0.0, 30.0)
+        assert indicator is not None
+        assert indicator["title"] == "Weight increased! (+30.0kg)"
+
+    def test_reps_still_achieve_progress_against_planned_zero_assistance(self):
+        entry = {
+            "exercise": "Machine Assisted Pull Up",
+            "planned_rir": 2, "scored_rir": 2, "planned_rpe": None, "scored_rpe": None,
+            "planned_min_reps": 6, "scored_min_reps": 6, "planned_max_reps": 10, "scored_max_reps": 10,
+            "planned_weight": 0.0, "scored_weight": 30.0,
+        }
+        assert check_progression(entry) is False
+        assert check_progression({**entry, "scored_max_reps": 11}) is True
 
 
 # Fixtures for workout_log utils tests

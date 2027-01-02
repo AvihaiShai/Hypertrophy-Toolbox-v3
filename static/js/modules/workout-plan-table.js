@@ -12,6 +12,7 @@ import { metricValue, setMeasurement, weightUnit, weightValue, workoutError } fr
 // state singleton (workout-plan-state.js, WP3.3) is imported directly.
 import { workoutPlanState } from './workout-plan-state.js';
 import { effortPair } from './effort-pair.js';
+import { CHOOSE_ASSISTANCE, isAssistedMachine, needsAssistanceChoice } from './assisted-machines.js';
 import {
     ALL,
     applyRoutineTabFilter,
@@ -296,7 +297,7 @@ export function initializePlanDetails() {
             const exercise = workoutPlanState.allExercisesCache.find(item => String(item.id) === row.dataset.exerciseId);
             if (!exercise) continue;
             const button = row.querySelector('[data-field="weight"] button');
-            if (button) paintWeight(button, exercise.weight);
+            if (button) paintWeight(button, exercise);
             const cell = row.querySelector('[data-field="weight"]');
             if (button && cell) cell.dataset.label = `Weight (${weightUnit()})`;
             paintPrescription(row, exercise);
@@ -312,30 +313,53 @@ export function initializePlanDetails() {
     });
 }
 
-function formatPrescription({ sets, min_rep_range, max_rep_range, weight, rir, rpe }) {
+// The planned weight as shown, and the same with its unit for sentences and names.
+function weightDisplay({ exercise, weight }) {
+    const choose = needsAssistanceChoice(isAssistedMachine(exercise), weight);
+    const text = choose ? CHOOSE_ASSISTANCE : weightValue(weight) || 'N/A';
+    return { choose, text, full: choose ? text : `${text} ${weightUnit()}` };
+}
+
+function formatPrescription(exercise) {
+    const { sets, min_rep_range, max_rep_range, rir, rpe } = exercise;
     const count = sets ?? 'N/A';
     const min = min_rep_range ?? 'N/A';
     const reps = max_rep_range == null || String(min) === String(max_rep_range)
         ? min
         : `${min}–${max_rep_range}`;
     const perceivedExertion = rpe == null || rpe === '' ? '' : ` · RPE ${rpe}`;
-    return `${count} ${Number(count) === 1 ? 'set' : 'sets'} × ${reps} · ${weightValue(weight) || 'N/A'} ${weightUnit()} · RIR ${rir ?? 'N/A'}${perceivedExertion}`;
+    return `${count} ${Number(count) === 1 ? 'set' : 'sets'} × ${reps} · ${weightDisplay(exercise).full} · RIR ${rir ?? 'N/A'}${perceivedExertion}`;
 }
 
-function paintWeight(button, kg) {
-    const value = weightValue(kg) || 'N/A';
-    button.textContent = value;
-    button.setAttribute('aria-label', `Edit Weight: ${value} ${weightUnit()}`);
+function paintWeight(button, exercise) {
+    const { choose, text, full } = weightDisplay(exercise);
+    button.textContent = text;
+    button.classList.toggle('weight-choice', choose);
+    button.setAttribute('aria-label', `Edit Weight: ${full}`);
+}
+
+/** Repaints the weight after a swap: 0 reads differently on an assisted machine. */
+export function updateRowWeight(row, exercise) {
+    const button = row.querySelector('[data-field="weight"] button');
+    if (button) paintWeight(button, exercise); // While the weight is edited, its editor repaints it.
+    paintPrescription(row, exercise);
 }
 
 function renderValueButton(label, value) {
-    const text = escapeHtml(label === 'Weight' ? weightValue(value) || 'N/A' : value ?? 'N/A');
-    return `<button type="button" class="ui-field" aria-label="Edit ${label}: ${text}${label === 'Weight' ? ` ${weightUnit()}` : ''}">${text}</button>`;
+    const text = escapeHtml(value ?? 'N/A');
+    return `<button type="button" class="ui-field" aria-label="Edit ${label}: ${text}">${text}</button>`;
 }
 
 function renderValueCell(field, label, value) {
-    return `<td role="cell" class="is-num editable" data-field="${field}" data-label="${field === 'weight' ? `Weight (${weightUnit()})` : label}">
+    return `<td role="cell" class="is-num editable" data-field="${field}" data-label="${label}">
         ${renderValueButton(label, value)}
+    </td>`;
+}
+
+function renderWeightCell(exercise) {
+    const { choose, text, full } = weightDisplay(exercise);
+    return `<td role="cell" class="is-num editable" data-field="weight" data-label="Weight (${weightUnit()})">
+        <button type="button" class="ui-field${choose ? ' weight-choice' : ''}" aria-label="Edit Weight: ${escapeHtml(full)}">${escapeHtml(text)}</button>
     </td>`;
 }
 
@@ -510,7 +534,7 @@ export function updateWorkoutPlanTable(exercises) {
             ${groups.reps}
             ${renderValueCell('rir', 'RIR', exercise.rir)}
             ${renderValueCell('rpe', 'RPE', exercise.rpe)}
-            ${renderValueCell('weight', 'Weight', exercise.weight)}
+            ${renderWeightCell(exercise)}
             <td class="col--med execution-style-cell" data-label="Execution Style" data-exercise-id="${exercise.id}">
                 ${renderExecutionStyleBadge(exercise)}
             </td>
@@ -785,7 +809,8 @@ function makeTableCellEditable(cell, exercise, fieldKey) {
         const newValue = isWeight ? String(metricValue(input) ?? '') : input.value.trim();
         if (isWeight) {
             cell.dataset.label = `Weight (${weightUnit()})`;
-            paintWeight(button, exercise.weight);
+            // A swap replaces the cached row, so its name can be newer than this closure's.
+            paintWeight(button, currentExercise());
         }
         const badCountInput = countLabel && input.validity.badInput;
         const badEffortInput = input.dataset.effortEdit === 'bad-input' || input.validity.badInput;
@@ -833,9 +858,9 @@ function makeTableCellEditable(cell, exercise, fieldKey) {
             savedButton.textContent = value;
             savedButton.setAttribute('aria-label', `Edit ${savedCell.dataset.label}: ${value}`);
             exercise[fieldName] = Number(value);
-            if (isWeight) paintWeight(savedButton, exercise.weight);
-            const updatedExercise = updateCachedExercise(exercise.id, { [fieldName]: exercise[fieldName] });
-            paintPrescription(savedCell.closest('tr'), updatedExercise ?? exercise);
+            const updatedExercise = updateCachedExercise(exercise.id, { [fieldName]: exercise[fieldName] }) ?? exercise;
+            if (isWeight) paintWeight(savedButton, updatedExercise);
+            paintPrescription(savedCell.closest('tr'), updatedExercise);
             showToast('Exercise updated successfully');
             if (fieldName === 'sets') {
                 notifyVolumeAffectingPlanChange('sets-edit');
