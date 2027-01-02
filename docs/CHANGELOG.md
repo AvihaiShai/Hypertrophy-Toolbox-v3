@@ -9,6 +9,12 @@ All notable changes to Hypertrophy Toolbox v3.
 - [#1080](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/1080) fits the starting weight to the chosen exercise, in metric and imperial. Dumbbells in the main patterns start at half, per hand. Lunges, split squats and step-ups start at half the squat load. Band, TRX and BOSU Ball exercises, pull-ups, dips (except Machine Dips), assisted machines and one-leg hinges start at 0. No starting weight goes up, and ordinary barbell, cable and machine lifts keep theirs.
 - An assisted machine planned at 0 reads "Choose assistance" on Workout Plan and Workout Log, and the log shows no weight comparison for it. Weight × reps volume of new plans drops accordingly. Sets, effective sets, saved plans and saved logs do not change.
 
+### Learned suggestions on assisted machines
+
+- [#1121](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/1121) stops treating the help logged on an assisted pull-up, chin-up or dip machine as strength. Profile no longer shows an estimated maximum for it or offers to promote it, and it no longer affects suggestions for other exercises.
+- A logged 0 now counts as the newest help, so the next suggestion is 0. Both changes also apply to suggestions learned earlier, and no saved value is rewritten.
+- Help promoted before this version stays in Profile, because the app cannot tell it from a value you typed. Check Bodyweight Pull-ups and Bodyweight Chin-ups under your reference lifts.
+
 ## Unreleased - 2026-12-30
 
 ### Starter Plan movement patterns

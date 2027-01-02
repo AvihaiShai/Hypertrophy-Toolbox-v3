@@ -685,6 +685,48 @@ test.describe('Learned Calibration — Clear Log (real data)', () => {
   });
 });
 
+test.describe('Learned Calibration — assisted machine (real data)', () => {
+  const ASSISTED = 'Machine Assisted Pull Up';
+  test.afterEach(({ page }) => clearScoredFixture(page.request));
+
+  test('logged help has no maximum and no promotion, and a logged 0 is suggested', async ({ page }) => {
+    const { request } = page;
+    await post(request, '/clear_workout_log');
+    await post(request, '/clear_workout_plan');
+    await post(request, '/api/user_profile/measurement_system', { measurement_system: 'metric' });
+    await post(request, CALIBRATION_SETTINGS, { mode: 'suggest' });
+    await addPlanRow(request, 'GYM - Full Body - Workout A', ASSISTED, { max_rep_range: 8 });
+    await post(request, '/export_to_workout_log');
+    const [log] = await readSuccess<{ id: number }[]>(await request.get('/get_workout_logs'));
+
+    for (const help of [60, 0]) {
+      await post(request, '/update_workout_log', {
+        id: log.id, updates: { scored_weight: help, scored_min_reps: 7, scored_max_reps: 7, scored_rir: 2 },
+      });
+
+      await openProfile(page);
+      const row = review(page).locator('[data-learned-content]').getByRole('row').filter({ hasText: ASSISTED });
+      await expect(row.getByRole('cell').nth(3)).toHaveText('—');
+      await expect(row.getByRole('cell').nth(4)).toContainText(`${help} kg`);
+      await expect(row.getByRole('button')).toBeDisabled();
+      await expect(row).toContainText('Promotion unavailable for this entry.');
+
+      await page.goto(ROUTES.WORKOUT_PLAN);
+      await waitForPageReady(page);
+      await page.locator(SELECTORS.ROUTINE_ENV).selectOption('GYM');
+      await page.locator(SELECTORS.ROUTINE_PROGRAM).selectOption('Full Body');
+      await page.locator(SELECTORS.ROUTINE_DAY).selectOption('Workout A');
+      await page.locator(SELECTORS.EXERCISE_SEARCH).selectOption(ASSISTED);
+      await expect(page.locator('#workout-estimate-learned-badge')).toBeVisible();
+      await expect(page.locator('#weight')).toHaveValue(String(help));
+      await page.locator('#workout-estimate-trace-toggle').click();
+      const details = page.locator('#workout-estimate-trace');
+      await expect(details).toContainText('Learned from your logged sets');
+      await expect(details).not.toContainText('Estimated strength');
+    }
+  });
+});
+
 test.describe('Learned Calibration — plan history changes', () => {
   test.beforeEach(async ({ page }) => {
     await post(page.request, '/api/user_profile/measurement_system', { measurement_system: 'metric' });
