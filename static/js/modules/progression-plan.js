@@ -3,6 +3,7 @@ import { showToast } from './toast.js';
 import { generationBlocked, isGenerationError } from './page-generation.js';
 import { api } from './fetch-wrapper.js';
 import { escapeHtml } from './exercise-helpers.js';
+import { isAssistedMachine } from './assisted-machines.js';
 
 const GOAL_TYPES = {
     double_progression_weight: 'weight',
@@ -234,12 +235,18 @@ export function initializeProgressionPlan() {
         const technique = goalType === 'technique';
         let { currentValue, targetValue } = button.dataset;
         const poundGoal = imperial() && goalType === 'weight';
-        const step = poundGoal ? Number(exerciseSelect.selectedOptions[0].dataset.imperialStep)
-            * (rawType === 'reduce_weight' ? -1 : 1) : GOAL_INCREMENTS[goalType];
+        const assistance = goalType === 'weight' && isAssistedMachine(exercise);
+        const improvement = poundGoal ? Number(exerciseSelect.selectedOptions[0].dataset.imperialStep)
+            : assistance ? -GOAL_INCREMENTS.weight : GOAL_INCREMENTS[goalType];
+        const step = rawType === 'reduce_weight' && (poundGoal || assistance) ? -improvement : improvement;
 
         if (technique) {
             currentValue = '';
             targetValue = '';
+        } else if (assistance) {
+            // No current value means that no assistance was chosen. At 0 there is none left to remove.
+            // Either way the user enters the target.
+            if (!targetValue && Number(currentValue) > 0) targetValue = Math.max(0, Number(currentValue) + step);
         } else if (poundGoal && currentValue && currentValue !== 'null' && (!targetValue || targetValue === 'null')) {
             targetValue = Math.max(0, Number(currentValue) + step);
         } else if (!currentValue || !targetValue || currentValue === 'null' || targetValue === 'null') {
@@ -352,7 +359,7 @@ export function initializeProgressionPlan() {
         }
 
         // Keep the persisted option title stable, including for older clients.
-        const assisted = imperial() && Number(exerciseSelect.selectedOptions[0].dataset.imperialStep) < 0;
+        const assisted = isAssistedMachine(exercise);
         const assistedTitles = {
             double_progression_weight: 'Reduce Assistance (Double Progression)',
             weight: 'Reduce Assistance',

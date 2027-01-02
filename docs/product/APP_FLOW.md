@@ -838,7 +838,8 @@ from 103 lb to 98 lb reads **Reduce Assistance**. The stored option identifier s
   them.
 - **There are three statuses**: `increase_weight`, `increase_reps`, `maintain`. `reduce_weight`
   is not a status — it appears as a *suggestion* inside the `increase_reps` branch when the
-  lifter has been below the minimum twice consecutively. Metric also requires over 5 kg.
+  lifter has been below the minimum twice consecutively. Metric also requires over 5 kg, except
+  on assisted machines.
 - **Missing effort data counts as acceptable effort.** With both RIR and RPE absent, the effort
   check returns true, so a weight increase can be suggested from rep data alone.
 - **Progression starts at the actual load.** Metric keeps the existing 2.5 kg default and
@@ -846,6 +847,14 @@ from 103 lb to 98 lb reads **Reduce Assistance**. The stored option identifier s
   following Profile experience unless the request specifies `is_novice`. Improvement adds
   one step, or subtracts it for assisted lifts. Regression reverses the direction. Reductions
   stop at zero. Explicit targets, including zero, take priority over suggestions.
+- **On assisted machines the weight is help**, in both systems. The weight card starts from the
+  newest logged help, else from the planned help. A planned 0 is a setting nobody chose, so
+  without any other help the card asks the user to choose it and the goal form opens with empty
+  values. A logged 0 at the top of the range says that no assistance is left to
+  remove and gives no target. After two misses at 0 the card suggests one step of help. The
+  learned suggestion on Workout Plan and Profile follows the same decision, including repeated
+  misses, so it equals the target on the first card whenever both exist. Learning needs a logged
+  set with at least one rep, so after only failed sets there is a target but no learned suggestion.
 - **Nothing is written back to the plan.** Every write on this page lands in `progression_goals` —
   insert on save, update on complete, delete on delete — and all three are explicit user actions.
   `user_selection` is never touched, so acting on a suggestion means editing the plan yourself.
@@ -899,7 +908,7 @@ sets can take priority. Suggestions can be overridden on the Plan page.
 | Demographics (gender, age, height, weight, experience) | API | `POST /api/user_profile`, autosaved. An unrecognized gender is `VALIDATION_ERROR` 400 with the message `gender must be one of M, F` — verified live |
 | Reference Lifts | API | One autosave form for Anterior and Posterior. `POST /api/user_profile/lifts` sends a bare array of `{lift_key, weight_kg, reps}` entries. The route also accepts `{"lifts": [...]}`. Weight and reps are individually nullable. Dumbbell weight is per hand and bodyweight fields show added load. Incline bench press, Bulgarian split squat and reverse lunge each have a total-load field (Incline Barbell Bench Press, Bulgarian Split Squat, Reverse Lunge) and a separate per-hand field, and saving one never changes the other. Five fields show a "(total)" hint: the three total partners, Triceps Extension and Side Bend. A static note says to re-enter any per-hand weight previously saved in a total field under the matching per-hand field |
 | Rep-Range Preferences | API | `POST /api/user_profile/preferences` autosaves a preset for each tier (Complex, Accessory, Isolated). Heavy is 4–6 reps, Moderate is 6–8 and Light is 10–15 |
-| Calibration review | API | `GET /api/user_profile/calibration/dashboard` loads learned calibrations and ignored related transfers. Loading and failure have their own feedback. Retry reloads the dashboard. Failed refresh keeps the last loaded records with confirmed changes applied. **Last observed** is the day the latest scored log was added, in the computer's time zone, the same local calendar as Fatigue. On an assisted machine the logged weight is help, so its row shows no estimated maximum and follows a newer logged 0. This also holds for records saved by an earlier version, and opening the page changes no stored value |
+| Calibration review | API | `GET /api/user_profile/calibration/dashboard` loads learned calibrations and ignored related transfers. Loading and failure have their own feedback. Retry reloads the dashboard. Failed refresh keeps the last loaded records with confirmed changes applied. **Last observed** is the day the latest scored log was added, in the computer's time zone, the same local calendar as Fatigue. On an assisted machine the logged weight is help, so its row shows no estimated maximum. Its suggestion is calculated from the log at each read. The open page reads again when the measurement system or the saved experience changes, and shows “—” until the new number arrives. A record saved by an earlier version or in the other system is therefore right at once, and a record with no complete log left is not shown. Reading changes no stored value |
 | Promote | API | `POST /api/user_profile/calibration/promote` explicitly saves a learned set as a reference lift. The confirmation shows the proposed set and, when replacing a baseline, the current set. It labels per-hand and hinted total weights. When converting in either direction, it shows both weights, for example “40 kg per hand (from 80 kg total)”. Help logged on an assisted machine cannot be promoted. The route can return `NOT_PROMOTABLE` or `REFERENCE_LIFT_EXISTS` (both 400) |
 | Reset all learned calibration | API | `POST /api/user_profile/calibration/reset_all` after confirmation |
 | Remove one ignored transfer | API | `POST /api/user_profile/calibration/unignore_transfer` restores the pair's eligibility |

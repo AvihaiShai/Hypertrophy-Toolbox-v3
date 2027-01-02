@@ -149,7 +149,7 @@
       {
         "in_required_functional_set": false,
         "spec": "measurement-units.spec.ts",
-        "tests": 25
+        "tests": 31
       },
       {
         "in_required_functional_set": true,
@@ -253,10 +253,10 @@
       }
     ],
     "total_spec_files": 36,
-    "total_tests": 1465
+    "total_tests": 1471
   },
   "pytest": {
-    "collected_deterministic": 8744,
+    "collected_deterministic": 8856,
     "deterministic_files": 215,
     "environment_dependent_files": [
       {
@@ -287,7 +287,7 @@
       },
       {
         "file": "tests/test_assisted_calibration.py",
-        "tests": 65
+        "tests": 133
       },
       {
         "file": "tests/test_auto_backup.py",
@@ -831,11 +831,11 @@
       },
       {
         "file": "tests/test_progression_plan_routes.py",
-        "tests": 41
+        "tests": 46
       },
       {
         "file": "tests/test_progression_plan_utils.py",
-        "tests": 70
+        "tests": 109
       },
       {
         "file": "tests/test_puppeteer_summary_regression.py",

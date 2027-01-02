@@ -621,3 +621,25 @@ def test_exercise_option_labels_a_blank_routine_and_keeps_its_value(
     assert option is not None
     assert option.group(1) == routine
     assert option.group(2) == f"{text} - Bench Press"
+
+
+@pytest.mark.parametrize("name, sets, expected", [
+    ("Machine Assisted Pull Up", [40, 20], 20),
+    ("Machine Assisted Pull Up", [40, 0], 0),
+    ("Machine Assisted Pull Up", [None], 55),
+    ("Machine Assisted Pull Up", [20, None], 20),
+    ("Barbell Bench Press", [20, 40, 20], 40),
+])
+def test_get_current_value_is_the_newest_help_or_the_highest_load(
+    client, clean_db, exercise_factory, workout_plan_factory, workout_log_factory, name, sets, expected,
+):
+    exercise_factory(name)
+    plan_id = workout_plan_factory(name, weight=55)
+    for weight in sets:
+        workout_log_factory(plan_id, exercise=name, planned_weight=55, scored_weight=weight)
+    payload = client.post("/get_current_value", json={"exercise": name, "goal_type": "weight"}).get_json()
+    assert_success_envelope(payload)
+    assert payload["data"] == {"current_value": expected}
+    if "Assisted" in name:
+        cards = client.post("/get_exercise_suggestions", json={"exercise": name}).get_json()["data"]
+        assert next(card["current_value"] for card in cards if card["type"] == "weight") == expected

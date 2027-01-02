@@ -12,6 +12,7 @@ from utils.errors import (
 )
 from utils.fatigue_context import build_fatigue_context_batch
 from utils.week_start import get_week_start, picker_weekday
+from utils.workout_log import is_assisted_bodyweight_exercise
 from utils.logger import get_logger
 from utils.rep_range_integrity import (
     annotate,
@@ -19,6 +20,7 @@ from utils.rep_range_integrity import (
     suppressed_for,
 )
 from utils.progression_plan import (
+    current_assistance,
     get_exercise_history,
     progression_preferences,
     progression_step,
@@ -194,7 +196,13 @@ def get_suggestions():
                 measurement_system=system,
             )
         else:
-            suggestions = generate_progression_suggestions(history, is_novice=is_novice, measurement_system=system)
+            plan_assistance = None
+            if is_assisted_bodyweight_exercise(exercise):
+                # The user can choose the help on Workout Plan after the export.
+                plan_assistance = (get_exercise_plan_defaults(exercise) or {}).get("planned_weight")
+            suggestions = generate_progression_suggestions(
+                history, is_novice=is_novice, measurement_system=system, plan_assistance=plan_assistance,
+            )
 
         payload = success_response(data=suggestions)
         # Phase 2D-B: additive advisory fatigue context. Attached as a sibling
@@ -399,10 +407,13 @@ def get_current_value():
                 """
 
             logger.debug("Executing current value query for exercise=%s", exercise)
-            result = db.fetch_one(query, (exercise,))
-            logger.debug("Current value query result: %s", result)
-
-            current_value = result['current_value'] if result else None
+            if goal_type == 'weight' and is_assisted_bodyweight_exercise(exercise):
+                # The highest help ever logged is the weakest result, so take the newest.
+                current_value = current_assistance(get_exercise_history(exercise))
+            else:
+                result = db.fetch_one(query, (exercise,))
+                logger.debug("Current value query result: %s", result)
+                current_value = result['current_value'] if result else None
             if current_value is None:
                 plan_defaults = get_exercise_plan_defaults(exercise)
                 plan_value_keys = {

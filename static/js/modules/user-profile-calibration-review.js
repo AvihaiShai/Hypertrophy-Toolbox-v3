@@ -2,6 +2,7 @@ import { weightText } from './measurement-units.js';
 import { isGenerationError, isPageStale, writeQueueSignal } from './page-generation.js';
 import { api, apiErrorResponseStatus } from './fetch-wrapper.js';
 import { showToast } from './toast.js';
+import { isAssistedMachine } from './assisted-machines.js';
 import { formatReferenceLift, readSavedReferenceLifts } from './user-profile-forms.js';
 
 const CALIBRATION = '/api/user_profile/calibration';
@@ -281,9 +282,21 @@ export function bindCalibrationReview(referenceLifts, refreshLiftCoverage) {
     const pendingActions = new Set();
     const unverifiedPromotions = new Set();
     let dashboard = null;
-    document.addEventListener('measurements:changed', () => {
-        if (dashboard) renderDashboard();
-    });
+    // The step for an assisted machine depends on the system and on experience.
+    // The old number is wrong in either case, so hide it until the new one arrives.
+    const recalculateAssistance = () => {
+        if (dashboard) {
+            dashboard = {
+                ...dashboard,
+                learned: dashboard.learned.map(entry => isAssistedMachine(entry.exercise_name)
+                    ? { ...entry, suggested_weight: null } : entry),
+            };
+            renderDashboard();
+        }
+        refreshDashboard();
+    };
+    document.addEventListener('measurements:changed', recalculateAssistance);
+    document.addEventListener('profile:experience-saved', recalculateAssistance);
     let latestRead = null;
     let tableScroll = null;
     let retrying = false;

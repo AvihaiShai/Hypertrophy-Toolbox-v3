@@ -12,10 +12,10 @@ Every test count in this repository's prose should link here rather than restate
 
 | Metric | Value |
 |---|---|
-| Playwright tests (chromium) | **1465** |
+| Playwright tests (chromium) | **1471** |
 | Playwright spec files | **36** |
 | Required functional gate — `E2E Functional (Chromium)` | **1152** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **8744** across 215 files |
+| pytest collected nodes (deterministic subset) | **8856** across 215 files |
 | pytest test files (all) | **216** |
 | JS unit cases (Vitest) | **1066** across 35 files |
 | Hard waits (lines containing waitForTimeout) | **70** across 14 files |
@@ -41,7 +41,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `fatigue.spec.ts` | 27 | yes |
 | `learned-calibration.spec.ts` | 24 | yes |
 | `listener-cleanup.spec.ts` | 3 | — |
-| `measurement-units.spec.ts` | 25 | — |
+| `measurement-units.spec.ts` | 31 | — |
 | `nav-dropdown.spec.ts` | 44 | yes |
 | `profile-native-geometry.spec.ts` | 3 | — |
 | `profile-review-state.spec.ts` | 24 | — |
@@ -76,7 +76,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_agent_usage.py` | 21 |
 | `tests/test_agent_workflow_contracts.py` | 18 |
 | `tests/test_app_factory.py` | 48 |
-| `tests/test_assisted_calibration.py` | 65 |
+| `tests/test_assisted_calibration.py` | 133 |
 | `tests/test_auto_backup.py` | 66 |
 | `tests/test_axe_contracts.py` | 8 |
 | `tests/test_backup_execution_contract.py` | 101 |
@@ -212,8 +212,8 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_program_backup_restore_fuzz.py` | 58 |
 | `tests/test_program_backup_restore_the_rest.py` | 48 |
 | `tests/test_progression_option_contracts.py` | 1 |
-| `tests/test_progression_plan_routes.py` | 41 |
-| `tests/test_progression_plan_utils.py` | 70 |
+| `tests/test_progression_plan_routes.py` | 46 |
+| `tests/test_progression_plan_utils.py` | 109 |
 | `tests/test_puppeteer_summary_regression.py` | 3 |
 | `tests/test_pyright_baseline_diff.py` | 13 |
 | `tests/test_pytest_isolation.py` | 20 |
