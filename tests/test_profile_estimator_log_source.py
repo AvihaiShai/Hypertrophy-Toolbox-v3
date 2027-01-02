@@ -24,7 +24,8 @@ from tests.suggestion_support import (
 from utils.database import upsert_user_profile_demographics
 from utils.profile_estimator import estimate_for_exercise
 from utils.strength_calibration import (
-    _valid_logs_for_exercise,
+    _logs_for_exercise,
+    _valid_logs,
     reset_calibration_for_exercise,
     set_calibration_mode,
     update_calibration_for_exercise,
@@ -517,7 +518,7 @@ def test_calibration_still_rejects_rows_the_log_source_accepts(clean_db, low_bar
     log_row(clean_db, low_bar, planned_weight=60.0, scored_min_reps=8, scored_max_reps=8)
     log_row(clean_db, low_bar, scored_weight=80.0, scored_min_reps=8)
     assert _estimate(clean_db)["source"] == "log"
-    assert _valid_logs_for_exercise(low_bar, clean_db) == []
+    assert _valid_logs(_logs_for_exercise(low_bar, clean_db), zero_counts=False) == []
     assert update_calibration_for_exercise(low_bar, db=clean_db) is None
 
 

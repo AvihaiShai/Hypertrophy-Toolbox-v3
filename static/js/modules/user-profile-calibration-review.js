@@ -283,6 +283,8 @@ export function bindCalibrationReview(referenceLifts, refreshLiftCoverage) {
     let dashboard = null;
     document.addEventListener('measurements:changed', () => {
         if (dashboard) renderDashboard();
+        // The step for an assisted machine depends on the system, so converting the old number is not enough.
+        refreshDashboard();
     });
     let latestRead = null;
     let tableScroll = null;

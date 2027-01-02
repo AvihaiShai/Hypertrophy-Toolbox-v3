@@ -720,13 +720,16 @@ test.describe('Imperial training workflows', () => {
     await expect(control).toHaveAccessibleName(/lb/);
   });
 
-  for (const [fallback, years, target] of [[true, 1, '98'], [true, 5, '93'], [false, 1, '0']] as const) {
-    test(`assisted goal honors ${fallback ? 'the missing-target fallback' : 'an explicit zero'} with ${years} years of experience`,
+  for (const [system, fallback, years, load, target] of [
+    ['imperial', true, 1, 103, '98'], ['imperial', true, 5, 103, '93'], ['imperial', false, 1, 3, '0'],
+    ['metric', true, 1, 103, '100.5'], ['metric', true, 5, 103, '100.5'], ['metric', false, 1, 2, '0'],
+  ] as const) {
+    test(`assisted goal honors ${fallback ? 'the missing-target fallback' : 'an explicit zero'} in ${system} with ${years} years of experience`,
       async ({ page, request }) => {
+        await post(request, UNITS, { measurement_system: system });
         await post(request, PROFILE, { experience_years: years });
         const exercise = 'Machine Assisted Pull Up';
-        const pounds = fallback ? 103 : 3;
-        await addPlanRow(request, ROUTINE_A, exercise, { weight: pounds * KG });
+        await addPlanRow(request, ROUTINE_A, exercise, { weight: system === 'imperial' ? load * KG : load });
         if (fallback) {
           await page.route('**' + SUGGESTIONS, async route => {
             const response = await route.fetch();
@@ -742,10 +745,10 @@ test.describe('Imperial training workflows', () => {
         const card = suggestionCards(page).filter({ has: page.locator('button[data-goal-type="weight"]') });
         await expect(card.locator('.card-title')).toHaveText('Reduce Assistance');
         await card.locator('button[data-goal-type="weight"]').click();
-        await expect(page.locator('#currentValue')).toHaveValue(String(pounds));
+        await expect(page.locator('#currentValue')).toHaveValue(String(load));
         await expect(page.locator('#targetValue')).toHaveValue(target);
-        if (!fallback) expect(reads).toEqual([]);
-        if (target === '98') {
+        expect(reads).toEqual([]);
+        if (fallback && years === 1) {
           const saved = reply(page, SAVE_GOAL, 'POST');
           await page.getByRole('button', { name: 'Save Goal' }).click();
           const response = await saved;
@@ -755,11 +758,60 @@ test.describe('Imperial training workflows', () => {
             const row = goalRow(page, id);
             await expect(row.locator('[data-label="Goal Type"]')).toHaveText('Reduce Assistance');
             await row.locator('.delete-goal').click();
-            await expect(page.locator('#deleteGoalSubject')).toContainText(/Reduce Assistance.*103 lb.*98 lb/);
+            await expect(page.locator('#deleteGoalSubject')).toContainText(system === 'imperial'
+              ? /Reduce Assistance.*103 lb.*98 lb/ : /Reduce Assistance.*103(\.0)? kg.*100\.5 kg/);
           } finally {
             await removeGoals(request, [id]);
           }
         }
       });
+  }
+
+  test('an open Profile recalculates learned assistance after a unit switch', async ({ page, request }) => {
+    const settings = await configurationTab(page);
+    await choose(settings, 'metric');
+    await post(request, '/api/user_profile/calibration_settings', { mode: 'suggest' });
+    await addPlanRow(request, ROUTINE_A, 'Machine Assisted Pull Up', { weight: 30, max_rep_range: 8 });
+    await post(request, '/export_to_workout_log');
+    const [log] = await logs(request);
+    await post(request, '/update_workout_log', {
+      id: log.id, updates: { scored_weight: 30, scored_min_reps: 8, scored_max_reps: 8, scored_rir: 2 },
+    });
+    await openProfile(page);
+    const learned = page.locator('[data-calibration-review] [data-learned-content]');
+    await expect(learned).toContainText('27.5 kg');
+    await switchFromOtherTab(page, settings, 'imperial');
+    await expect(learned).toContainText('61.14 lb');
+  });
+
+  for (const system of ['metric', 'imperial'] as const) {
+    test(`assisted goal leaves the target to the user without a step to suggest in ${system}`, async ({ page, request }) => {
+      const exercise = 'Machine Assisted Pull Up';
+      await post(request, UNITS, { measurement_system: system });
+      await addPlanRow(request, ROUTINE_A, exercise, { weight: 0, max_rep_range: 8 });
+      const reads = observeWrites(page, ['/get_current_value']);
+      const openGoal = async (type: string, text: string, current: string) => {
+        await page.goto(ROUTES.PROGRESSION);
+        await selectExercise(page, exercise);
+        const card = suggestionCards(page).filter({ has: page.locator(`button[data-goal-type="${type}"]`) });
+        await expect(card.locator('.card-text')).toContainText(text);
+        await card.getByRole('button').click();
+        await expect(page.locator('#goalSettingModal')).toBeVisible();
+        await expect(page.locator('#currentValue')).toHaveValue(current);
+        await expect(page.locator('#targetValue')).toHaveValue('');
+      };
+      await openGoal('weight', 'Choose the assistance on the machine', '');
+
+      await post(request, '/export_to_workout_log');
+      await openGoal('weight', 'Choose the assistance on the machine', '');
+
+      const [log] = await logs(request);
+      await post(request, '/update_workout_log', {
+        id: log.id, updates: { scored_weight: 0, scored_min_reps: 8, scored_max_reps: 8, scored_rir: 2 },
+      });
+      await openGoal('weight', 'No assistance is left to remove', '0');
+      await openGoal('double_progression_weight', 'No assistance is left to remove', '0');
+      expect(reads).toEqual([]);
+    });
   }
 });

@@ -609,3 +609,99 @@ def test_progression_goal_labels(metric, option, label):
     from utils.progression_plan import progression_goal_label
 
     assert progression_goal_label(metric, option) == label
+
+
+ASSISTED = "Machine Assisted Pull Up"
+
+
+@pytest.mark.parametrize("novice, step", [(True, 2.5), (False, 5)])
+@pytest.mark.parametrize("name, load, misses", [
+    ("Barbell Bench Press", 100, 0),
+    ("Barbell Bench Press", 100, 2),
+    ("Machine Assisted Chin Up", 30, 0),
+    ("Machine Assisted Narrow Pull Up", 30, 0),
+    ("Machine Assisted Neutral Chin Up", 30, 0),
+    ("Machine Assisted Parallel Bar Dips", 30, 0),
+    ("Smith Machine Assisted Pullup", 30, 0),
+    (ASSISTED, 30, 0),
+    (ASSISTED, 30, 2),
+    (ASSISTED, 5, 2),
+    (ASSISTED, 2, 0),
+])
+def test_metric_steps_use_experience_and_direction_once(name, load, misses, novice, step):
+    """Less help is progress on an assisted machine, in metric as in imperial (#1120)."""
+    reps = 4 if misses else 8
+    log = {"exercise": name, "scored_weight": load, "scored_max_reps": reps, "planned_min_reps": 6, "planned_max_reps": 8}
+    cards = {card["type"]: card for card in generate_progression_suggestions([log] * (misses or 1), is_novice=novice)}
+    change = step if name.startswith("Barbell") else -step
+    target = max(0, load + change)
+    assert cards["weight"]["suggested_value"] == target
+    primary = cards["reduce_weight" if misses else "double_progression_weight"]
+    assert primary["suggested_value"] == primary["suggested_weight"] == (load - change if misses else target)
+    if name.startswith("Barbell"):
+        assert "assistance" not in primary["description"]
+    else:
+        assert ("increasing assistance" if misses else "Reduce assistance") in primary["description"]
+
+
+def test_light_ordinary_load_still_gets_no_reduction_in_metric():
+    log = {"exercise": "Barbell Bench Press", "scored_weight": 5, "scored_max_reps": 4,
+           "planned_min_reps": 6, "planned_max_reps": 8}
+    assert generate_progression_suggestions([log, log])[0]["title"] == "Push Reps Into Range"
+
+
+@pytest.mark.parametrize("name, text", [(ASSISTED, "before reducing assistance"), ("Barbell Bench Press", "before increasing weight")])
+@pytest.mark.parametrize("system", ["metric", "imperial"])
+def test_maintenance_card_names_the_next_step(system, name, text):
+    log = {"exercise": name, "scored_weight": 30, "scored_max_reps": 7, "planned_min_reps": 6, "planned_max_reps": 8}
+    assert text in generate_progression_suggestions([log], measurement_system=system)[0]["description"]
+
+
+@pytest.mark.parametrize("system", ["metric", "imperial"])
+@pytest.mark.parametrize("logged", [False, True])
+def test_planned_zero_assistance_asks_for_a_choice(
+    client, clean_db, exercise_factory, workout_plan_factory, workout_log_factory, logged, system,
+):
+    """A planned 0 means that nobody chose a setting, so no target is computed from it."""
+    assert client.post("/api/user_profile/measurement_system", json={"measurement_system": system}).status_code == 200
+    for name in (ASSISTED, "Barbell Bench Press"):
+        exercise_factory(name)
+        plan_id = workout_plan_factory(name, weight=0)
+        if logged:
+            workout_log_factory(plan_id, exercise=name, planned_weight=0, scored_weight=None, scored_max_reps=8)
+    (assisted,), (ordinary,) = (
+        [card for card in client.post("/get_exercise_suggestions", json={"exercise": name}).get_json()["data"]
+         if card["type"] == "weight"]
+        for name in (ASSISTED, "Barbell Bench Press")
+    )
+    assert set(assisted) == set(ordinary)
+    assert assisted["title"] == ordinary["title"] == "Increase Weight"
+    assert (assisted["current_value"], assisted["suggested_value"], assisted["suggested_weight"]) == (None, None, None)
+    assert "Choose the assistance on the machine" in assisted["description"]
+    assert (ordinary["current_value"], ordinary["suggested_value"] > 0) == (0, True)
+
+
+def test_planned_zero_assistance_uses_the_newest_logged_help():
+    unscored = {"exercise": ASSISTED, "planned_weight": 0, "scored_weight": None, "scored_max_reps": None}
+    older = {"exercise": ASSISTED, "planned_weight": 40, "scored_weight": 30, "scored_max_reps": 7}
+    (card,) = [card for card in generate_progression_suggestions([unscored, older]) if card["type"] == "weight"]
+    assert (card["current_value"], card["suggested_value"]) == (30, 27.5)
+    (card,) = [card for card in generate_progression_suggestions([unscored | {"planned_weight": 20}, older])
+               if card["type"] == "weight"]
+    assert (card["current_value"], card["suggested_value"]) == (20, 17.5)
+
+
+@pytest.mark.parametrize("system", ["metric", "imperial"])
+def test_logged_zero_assistance_has_nothing_left_to_remove(system):
+    log = {"exercise": ASSISTED, "scored_weight": 0, "scored_max_reps": 8, "planned_min_reps": 6, "planned_max_reps": 8}
+    cards = {card["type"]: card for card in generate_progression_suggestions([log], measurement_system=system)}
+    for kind in ("double_progression_weight", "weight"):
+        assert "No assistance is left to remove" in cards[kind]["description"]
+        assert (cards[kind]["current_value"], cards[kind]["suggested_value"], cards[kind]["suggested_weight"]) == (0, None, None)
+
+    within = generate_progression_suggestions([log | {"scored_max_reps": 7}], measurement_system=system)[0]
+    assert "assistance" not in within["description"]
+
+    missed = generate_progression_suggestions([log | {"scored_max_reps": 4}] * 2, measurement_system=system)[0]
+    assert missed["title"] == "Reduce Weight"
+    assert missed["suggested_value"] == pytest.approx(2.5 if system == "metric" else 5 * 0.45359237)

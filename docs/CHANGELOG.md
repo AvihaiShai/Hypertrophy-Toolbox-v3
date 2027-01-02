@@ -9,6 +9,13 @@ All notable changes to Hypertrophy Toolbox v3.
 - [#1080](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/1080) fits the starting weight to the chosen exercise, in metric and imperial. Dumbbells in the main patterns start at half, per hand. Lunges, split squats and step-ups start at half the squat load. Band, TRX and BOSU Ball exercises, pull-ups, dips (except Machine Dips), assisted machines and one-leg hinges start at 0. No starting weight goes up, and ordinary barbell, cable and machine lifts keep theirs.
 - An assisted machine planned at 0 reads "Choose assistance" on Workout Plan and Workout Log, and the log shows no weight comparison for it. Weight × reps volume of new plans drops accordingly. Sets, effective sets, saved plans and saved logs do not change.
 
+### Progression on assisted machines
+
+- [#1120](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/1120) corrects the direction in metric. Reaching the top of the rep range on an assisted machine now suggests less help, and two misses in a row suggest more, as imperial already did. The increase also appears at 5 kg of help and below.
+- When no assistance was chosen or logged yet, Progression asks for it and calculates no target. At a logged 0 it says that no assistance is left to remove.
+- Learned suggestions on Workout Plan and Profile now follow Progression on these machines, also after repeated misses. Wrong suggestions learned earlier are corrected the next time they are shown.
+- Saved goals do not change. A goal saved in the old direction reads "Increase Assistance", and you can delete it on Progression.
+
 ### Learned suggestions on assisted machines
 
 - [#1121](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/1121) stops treating the help logged on an assisted pull-up, chin-up or dip machine as strength. Profile no longer shows an estimated maximum for it or offers to promote it, and it no longer affects suggestions for other exercises.

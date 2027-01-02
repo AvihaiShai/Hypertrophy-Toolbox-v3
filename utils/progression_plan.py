@@ -6,7 +6,7 @@ from .database import DatabaseHandler
 from .errors import ValidationError
 from ._profile_estimator.core_math import _classify_experience_tier
 from .measurement_units import KG_PER_LB, format_load
-from .workout_log import is_assisted_bodyweight_exercise
+from .workout_log import is_assisted_bodyweight_exercise, needs_assistance_choice
 
 
 class ProgressionOption(Enum):
@@ -88,18 +88,26 @@ def progression_goal_label(goal_type: str, progression_option: str | None) -> st
     return _LEGACY_TITLES.get(metric, goal_type)
 
 
+# How many of the newest logs decide a progression.
+HISTORY_LIMIT = 10
+
+
 def get_exercise_history(exercise: str) -> List[Dict[str, Any]]:
     """Get the exercise history from workout log."""
-    query = """
+    # Learned suggestions read help in the same order, so both follow the same newest log (#1120).
+    assisted = is_assisted_bodyweight_exercise(exercise)
+    query = f"""
     SELECT *
     FROM workout_log
-    WHERE exercise = ?
-    ORDER BY created_at DESC
-    LIMIT 10
+    WHERE exercise = ? {"COLLATE NOCASE" if assisted else ""}
+    ORDER BY created_at DESC{", id DESC" if assisted else ""}
+    LIMIT {HISTORY_LIMIT}
     """
-    
+
     with DatabaseHandler() as db:
-        return db.fetch_all(query, (exercise,))
+        rows = db.fetch_all(query, (exercise,))
+    # Older databases can hold an empty string in a number column. It means no value.
+    return [{key: None if value == "" else value for key, value in row.items()} for row in rows]
 
 
 def get_exercise_plan_defaults(exercise: str) -> Optional[Dict[str, Any]]:
@@ -151,7 +159,14 @@ def _calculate_weight_increment(
 def progression_step(exercise: str, is_novice: bool, system: str) -> float:
     """Signed improvement in canonical kilograms. Regression takes the opposite step."""
     step = _calculate_weight_increment(0, is_novice, measurement_system=system)
-    return -step if system == "imperial" and is_assisted_bodyweight_exercise(exercise) else step
+    return -step if is_assisted_bodyweight_exercise(exercise) else step
+
+
+def current_assistance(history: List[Dict[str, Any]]) -> Optional[float]:
+    """Newest known help, or None. A planned 0 is a setting nobody chose, a logged 0 is a result."""
+    if history and history[0].get("scored_weight") is None and history[0].get("planned_weight"):
+        return history[0]["planned_weight"]
+    return next((row["scored_weight"] for row in history if row.get("scored_weight") is not None), None)
 
 
 def _check_acceptable_effort(scored_rir: Optional[int], scored_rpe: Optional[float]) -> bool:
@@ -286,6 +301,42 @@ def _analyze_consistency(history: List[Dict[str, Any]], min_sessions: int = 2) -
     }
 
 
+def decide_assistance_target(
+    history: List[Dict[str, Any]], *, exercise: str, is_novice: bool, measurement_system: str,
+) -> Dict[str, Any]:
+    """The help that the Progression card gives, decided on the newest log with a rep count.
+
+    ``history`` is newest first and holds at least one log with reps and help.
+    A log without help keeps the newest known help, because there is nothing to
+    step from. Older databases can hold text in a number column; it counts as missing.
+    """
+    def numbers(row: Dict[str, Any]) -> Dict[str, Any]:
+        return {key: value if isinstance(value, (int, float)) else None for key, value in row.items()}
+
+    logs = [numbers(row) for row in history]
+    performed = [log for log in logs if log["scored_max_reps"] is not None]
+    newest = performed[0]
+    weight = newest["scored_weight"]
+    if weight is None:
+        weight = next(log["scored_weight"] for log in performed if log["scored_weight"] is not None)
+        newest = {**newest, "scored_max_reps": None}
+    decision = decide_progression_target(
+        exercise=exercise,
+        measurement_system=measurement_system,
+        is_novice=is_novice,
+        weight=weight,
+        reps=newest["scored_max_reps"],
+        planned_min_reps=newest["planned_min_reps"],
+        planned_max_reps=newest["planned_max_reps"],
+        rir=newest["scored_rir"],
+        rpe=newest["scored_rpe"],
+    )
+    misses = _analyze_consistency(logs[:HISTORY_LIMIT])["consecutive_below_min"]
+    if decision["status"] == "increase_reps" and misses >= 2:
+        decision["suggested_weight"] = weight - progression_step(exercise, is_novice, measurement_system)
+    return decision
+
+
 def _build_primary_weight_suggestion(scored_weight, planned_min_reps, planned_max_reps, exercise, consistency, is_novice, system="metric") -> Optional[Dict[str, Any]]:
     if scored_weight is None:
         return None
@@ -298,7 +349,22 @@ def _build_primary_weight_suggestion(scored_weight, planned_min_reps, planned_ma
     else:
         confidence = ""
         priority = "medium"
-    
+
+    if step < 0 and scored_weight == 0:
+        return {
+            "type": ProgressionOption.DOUBLE_PROGRESSION_WEIGHT.suggestion_type,
+            "title": ProgressionOption.DOUBLE_PROGRESSION_WEIGHT.title,
+            "description": (
+                f"You've {confidence} hit the top of your rep range ({planned_max_reps} reps) "
+                f"on {exercise}. No assistance is left to remove."
+            ),
+            "action": "Set weight goal",
+            "priority": priority,
+            "suggested_weight": None,
+            "current_value": scored_weight,
+            "suggested_value": None
+        }
+
     return {
         "type": ProgressionOption.DOUBLE_PROGRESSION_WEIGHT.suggestion_type,
         "title": ProgressionOption.DOUBLE_PROGRESSION_WEIGHT.title,
@@ -317,8 +383,8 @@ def _build_primary_weight_suggestion(scored_weight, planned_min_reps, planned_ma
 
 def _build_primary_rep_suggestion(scored_weight, scored_max_reps, planned_min_reps, planned_max_reps, exercise, consistency, is_novice, system="metric") -> Optional[Dict[str, Any]]:
     if consistency.get("consecutive_below_min", 0) >= 2:
-        if scored_weight is not None and (system == "imperial" or scored_weight > 5):
-            step = progression_step(exercise, is_novice, system)
+        step = progression_step(exercise, is_novice, system)
+        if scored_weight is not None and (system == "imperial" or step < 0 or scored_weight > 5):
             reduced_weight = max(0.0, scored_weight - step)
             direction = "increasing assistance" if step < 0 else "reducing weight"
             return {
@@ -355,16 +421,15 @@ def _build_maintenance_suggestion(scored_weight, scored_max_reps, planned_min_re
     if scored_max_reps and planned_min_reps and planned_max_reps:
         reps_to_top = planned_max_reps - scored_max_reps
         if reps_to_top > 0:
-            next_action = "increasing weight"
-            if system == "imperial" and is_assisted_bodyweight_exercise(exercise):
-                next_action = "reducing assistance"
+            next_step = " before increasing weight"
+            if is_assisted_bodyweight_exercise(exercise):
+                next_step = "" if scored_weight == 0 else " before reducing assistance"
             return {
                 "type": ProgressionOption.CONTINUE_LOAD.suggestion_type,
                 "title": ProgressionOption.CONTINUE_LOAD.title,
                 "description": (
                     f"You're within your rep range on {exercise}. "
-                    f"Add {reps_to_top} more rep(s) to hit the top of the range "
-                    f"before {next_action}."
+                    f"Add {reps_to_top} more rep(s) to hit the top of the range{next_step}."
                 ),
                 "action": f"Target: {format_load(scored_weight, system)} × {planned_max_reps} reps",
                 "priority": "medium",
@@ -401,8 +466,16 @@ def _build_technique_and_volume_suggestions(exercise, planned_sets, status, cons
 
 def _build_manual_progression_options(exercise, current_weight, current_reps, planned_sets, is_novice, system="metric") -> List[Dict[str, Any]]:
     options = []
-    
-    if current_weight is not None:
+    assisted = is_assisted_bodyweight_exercise(exercise)
+
+    if assisted and not current_weight:
+        new_weight = None
+        weight_description = (
+            f"No assistance is set for {exercise}. Choose the assistance on the machine first."
+            if current_weight is None else f"No assistance is left to remove on {exercise}."
+        )
+        weight_action = "Set weight goal"
+    elif current_weight is not None:
         step = progression_step(exercise, is_novice, system)
         new_weight = max(0.0, current_weight + step)
         direction = "Reduce assistance" if step < 0 else "Increase the weight"
@@ -484,9 +557,12 @@ def generate_plan_based_progression_suggestions(
     if not plan_defaults:
         return suggestions
 
+    current_weight = plan_defaults.get("planned_weight")
+    if needs_assistance_choice(exercise, current_weight):
+        current_weight = None
     suggestions.extend(_build_manual_progression_options(
         exercise=exercise,
-        current_weight=plan_defaults.get("planned_weight"),
+        current_weight=current_weight,
         current_reps=plan_defaults.get("planned_max_reps"),
         planned_sets=plan_defaults.get("planned_sets"),
         is_novice=is_novice,
@@ -532,7 +608,10 @@ def generate_progression_suggestions(
     scored_rir = latest.get("scored_rir")
     scored_rpe = latest.get("scored_rpe")
     
-    current_weight = scored_weight if scored_weight is not None else planned_weight
+    if is_assisted_bodyweight_exercise(exercise):
+        current_weight = current_assistance(history)
+    else:
+        current_weight = scored_weight if scored_weight is not None else planned_weight
     current_reps = scored_max_reps if scored_max_reps is not None else planned_max_reps
     
     consistency = _analyze_consistency(history)
