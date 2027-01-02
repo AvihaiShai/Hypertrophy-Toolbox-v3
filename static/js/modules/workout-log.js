@@ -5,27 +5,14 @@ import { api, isHandledApiError, logApiError } from './fetch-wrapper.js';
 import { openExerciseVideoModal } from './exercise-video-modal.js';
 import { storedCountText } from './workout-plan-helpers.js';
 import { effortPair } from './effort-pair.js';
-
-const ASSISTED_BODYWEIGHT_EXERCISES = new Set([
-    'machine assisted chin up',
-    'machine assisted narrow pull up',
-    'machine assisted neutral chin up',
-    'machine assisted parallel bar dips',
-    'machine assisted pull up',
-    'smith machine assisted pullup'
-]);
-
-function normalizeExerciseName(exerciseName) {
-    return String(exerciseName || '').trim().toLowerCase().replace(/-/g, ' ').replace(/\s+/g, ' ');
-}
+import { CHOOSE_ASSISTANCE, isAssistedMachine, needsAssistanceChoice } from './assisted-machines.js';
 
 function isAssistedBodyweightRow(row) {
     if (row?.dataset?.assistedBodyweight) {
         return row.dataset.assistedBodyweight === 'true';
     }
 
-    const exerciseName = row?.querySelector('.exercise-name')?.textContent;
-    return ASSISTED_BODYWEIGHT_EXERCISES.has(normalizeExerciseName(exerciseName));
+    return isAssistedMachine(row?.querySelector('.exercise-name')?.textContent);
 }
 
 function computeProgressionState(row) {
@@ -68,10 +55,15 @@ function renderLogWeights() {
         const scored = row.querySelector('[data-key="scored_weight"]');
         const prescription = row.querySelector('[data-prescribed-kg]');
         const exercise = row.querySelector('.exercise-name').textContent;
-        if (prescription) prescription.textContent = `${weightValue(prescription.dataset.prescribedKg)} ${weightUnit()}`;
+        const choose = needsAssistanceChoice(isAssistedBodyweightRow(row), planned.dataset.sortValue);
+        if (prescription) {
+            prescription.textContent = choose ? CHOOSE_ASSISTANCE
+                : `${weightValue(prescription.dataset.prescribedKg)} ${weightUnit()}`;
+        }
         const planValue = planned.querySelector('[data-field]');
         planValue.dataset.label = `Planned Weight (${weightUnit()})`;
-        planValue.textContent = weightValue(planned.dataset.sortValue) || '--';
+        planValue.classList.toggle('weight-choice', choose);
+        planValue.textContent = choose ? CHOOSE_ASSISTANCE : weightValue(planned.dataset.sortValue) || '--';
         scored.querySelector('.editable-text').textContent = weightValue(scored.dataset.sortValue) || '--';
         scored.querySelector('.visually-hidden').textContent = `Edit logged Weight (${weightUnit()}) for ${exercise} `;
         updateProgressionIndicator(row, 'scored_weight', scored.dataset.sortValue);
@@ -702,6 +694,9 @@ function updateProgressionIndicator(row, field, scoredValue) {
     
     // Don't add indicator if no scored value
     if (scoredValue === '' || scoredValue === null || scoredValue === undefined || isNaN(scored) || isNaN(plannedValue)) return;
+
+    // Nor when the plan left the assistance to the user: there is no target to compare with
+    if (field === 'scored_weight' && needsAssistanceChoice(isAssistedBodyweightRow(row), plannedValue)) return;
     
     // Create new indicator
     const indicator = document.createElement('i');

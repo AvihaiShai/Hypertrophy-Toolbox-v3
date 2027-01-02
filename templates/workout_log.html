@@ -83,13 +83,14 @@
                                     aria-label="{% if log.youtube_video_id %}Play reference video for {{ log.exercise }}{% else %}Search YouTube for a {{ log.exercise }} reference video{% endif %}"><i class="fas {{ 'fa-play' if log.youtube_video_id else 'fa-search' }}" aria-hidden="true"></i><span class="log-card-only">Reference Video</span></button>
                         </div>
                     </td>
+                    {% set choose = needs_assistance_choice(log.exercise, log.planned_weight) %}
                     {% for key, label in metrics %}
                         {% set field = 'planned_' ~ key %}
                         <td headers="log-planned log-{{ field }}" data-key="{{ field }}" data-sort-value="{{ log[field] }}">
                             {% if key == 'sets' %}
-                            <span class="log-prescription">{{ log.planned_sets }} sets × {{ log.planned_min_reps }}–{{ log.planned_max_reps }} reps{% if log.planned_weight not in missing %} · <span data-prescribed-kg="{{ log.planned_weight }}">{{ log.planned_weight }} kg</span>{% endif %}{% if log.planned_rir not in missing %} · RIR {{ log.planned_rir }}{% endif %}{% if log.planned_rpe not in missing %} · RPE {{ log.planned_rpe }}{% endif %}</span>
+                            <span class="log-prescription">{{ log.planned_sets }} sets × {{ log.planned_min_reps }}–{{ log.planned_max_reps }} reps{% if log.planned_weight not in missing %} · <span data-prescribed-kg="{{ log.planned_weight }}">{% if choose %}Choose assistance{% else %}{{ log.planned_weight }} kg{% endif %}</span>{% endif %}{% if log.planned_rir not in missing %} · RIR {{ log.planned_rir }}{% endif %}{% if log.planned_rpe not in missing %} · RPE {{ log.planned_rpe }}{% endif %}</span>
                             {% endif %}
-                            <span id="plan-{{ id }}-{{ key }}" class="log-plan-value" data-label="Planned {{ label }}" data-field="{{ field }}">{{ log[field] if log[field] not in missing else '--' }}</span>
+                            <span id="plan-{{ id }}-{{ key }}" class="log-plan-value{% if choose and key == 'weight' %} weight-choice{% endif %}" data-label="Planned {{ label }}" data-field="{{ field }}">{% if choose and key == 'weight' %}Choose assistance{% else %}{{ log[field] if log[field] not in missing else '--' }}{% endif %}</span>
                         </td>
                     {% endfor %}
                     {% for key, label in metrics if key != 'sets' %}

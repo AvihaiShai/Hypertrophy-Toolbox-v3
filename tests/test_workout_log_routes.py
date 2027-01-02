@@ -7,6 +7,8 @@ and data export functionality with focus on:
 - Edge cases (NULL values in calculations)
 - Error responses (404, 400, 500)
 """
+import re
+
 import pytest
 from datetime import datetime
 
@@ -112,6 +114,43 @@ class TestWorkoutLogPageRender:
         assert 'value="0.0"' in html
         assert '<span class="editable-text">0.0</span>' in html
         assert "Assistance decreased!" in html
+
+    @pytest.mark.parametrize(("exercise", "planned", "chooses", "mark"), [
+        ("Machine Assisted Pull Up", 0.0, True, None),
+        ("Machine Assisted Pull Up", 20.0, False, "Assistance increased (+10.0kg assistance)"),
+        ("Weighted Pull Ups", 0.0, False, "Weight increased! (+30.0kg)"),
+        ("Machine Assisted Pull Up", None, False, None),
+    ])
+    def test_planned_zero_assistance_reads_choose_assistance(
+        self, client, clean_db, workout_plan_entry, exercise, planned, chooses, mark
+    ):
+        """Issue #1080: the card line and the table cell name the choice. The number stays in the data."""
+        from utils.database import DatabaseHandler
+
+        with DatabaseHandler() as db:
+            db.execute_query("""
+                INSERT INTO workout_log (
+                    routine, exercise, planned_sets, planned_min_reps, planned_max_reps,
+                    planned_weight, scored_weight, workout_plan_id, created_at
+                ) VALUES ('Pull', ?, 4, 6, 10, ?, 30.0, ?, '2027-01-02 10:00:00')
+            """, (exercise, planned, workout_plan_entry["id"]))
+
+        html = client.get("/workout_log").get_data(as_text=True)
+
+        cell = re.search(r'<td headers="log-planned log-planned_weight".*?</td>', html, re.S)
+        assert cell is not None
+        assert f'data-sort-value="{planned}"' in cell.group()
+        value = re.search(r'data-field="planned_weight">([^<]*)</span>', cell.group())
+        assert value is not None
+        line = re.search(r'<span data-prescribed-kg="([^"]*)">([^<]*)</span>', html)
+        if planned is None:
+            assert (value[1], line) == ("--", None)
+        else:
+            assert line is not None
+            assert line[1] == str(planned)
+            shown = ("Choose assistance",) * 2 if chooses else (str(planned), f"{planned} kg")
+            assert (value[1], line[2]) == shown
+        assert re.findall(r'progression-indicator" title="([^"]*)"', html) == ([mark] if mark else [])
 
     @pytest.mark.parametrize("routine,span,small", [
         ("", "Unassigned (no routine name)", ""),

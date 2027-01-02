@@ -78,6 +78,8 @@
   col[data-column="planned_rir"] { --log-width: 42px; }
   col[data-column="planned_rpe"] { --log-width: 46px; }
   col[data-column="planned_weight"] { --log-width: 63px; }
+  /* "Choose assistance" replaces a planned 0 on an assisted machine and takes two lines. */
+  .log-plan-value.weight-choice { display: block; margin-inline: -6px; font-size: 12px; line-height: 16px; }
   col[data-column="scored_min_reps"] { --log-width: 67px; }
   col[data-column="scored_max_reps"] { --log-width: 66px; }
   col[data-column="scored_rir"] { --log-width: 58px; }

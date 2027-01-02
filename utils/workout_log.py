@@ -39,9 +39,19 @@ def is_weight_progression(exercise_name, planned_weight, scored_weight):
     return scored > planned
 
 
+def needs_assistance_choice(exercise_name, planned_weight):
+    """Return True when an assisted machine is planned at 0: no setting was chosen yet."""
+    try:
+        return is_assisted_bodyweight_exercise(exercise_name) and float(planned_weight) == 0
+    except (TypeError, ValueError):
+        return False
+
+
 def get_weight_progression_indicator(exercise_name, planned_weight, scored_weight):
     """Return render metadata for the scored-weight progression indicator."""
     if planned_weight is None or scored_weight is None:
+        return None
+    if needs_assistance_choice(exercise_name, planned_weight):
         return None
 
     try:

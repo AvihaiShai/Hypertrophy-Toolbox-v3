@@ -6,6 +6,7 @@ from utils.workout_log import (
     get_weight_progression_indicator,
     get_workout_logs,
     is_assisted_bodyweight_exercise,
+    needs_assistance_choice,
 )
 from utils.errors import error_response, is_xhr_request, success_response
 from utils.exercise_media import resolve_exercise_media_path
@@ -43,6 +44,7 @@ def workout_log():
             check_progression=check_progression,
             get_weight_progression_indicator=get_weight_progression_indicator,
             is_assisted_bodyweight_exercise=is_assisted_bodyweight_exercise,
+            needs_assistance_choice=needs_assistance_choice,
         )
     except Exception:
         logger.exception("Error loading workout log page")
