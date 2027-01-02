@@ -126,7 +126,20 @@ def get_exercise_plan_defaults(exercise: str) -> Optional[Dict[str, Any]]:
     """
 
     with DatabaseHandler() as db:
-        return db.fetch_one(query, (exercise,))
+        defaults = db.fetch_one(query, (exercise,))
+        if defaults and needs_assistance_choice(exercise, defaults["planned_weight"]):
+            # Another routine can hold the setting that this one still misses.
+            chosen = db.fetch_one(
+                """
+                SELECT weight FROM user_selection
+                WHERE exercise = ? AND weight > 0 AND typeof(weight) != 'text'
+                ORDER BY id DESC LIMIT 1
+                """,
+                (exercise,),
+            )
+            if chosen:
+                defaults = {**defaults, "planned_weight": chosen["weight"]}
+        return defaults
 
 
 def progression_preferences(db: DatabaseHandler, *, imperial_preview: bool = False) -> tuple[str, bool]:
@@ -163,10 +176,14 @@ def progression_step(exercise: str, is_novice: bool, system: str) -> float:
 
 
 def current_assistance(history: List[Dict[str, Any]]) -> Optional[float]:
-    """Newest known help, or None. A planned 0 is a setting nobody chose, a logged 0 is a result."""
-    if history and history[0].get("scored_weight") is None and history[0].get("planned_weight"):
-        return history[0]["planned_weight"]
-    return next((row["scored_weight"] for row in history if row.get("scored_weight") is not None), None)
+    """Newest help used, else the newest help planned in the log, else None.
+
+    A logged 0 is a result. A planned 0 is a setting nobody chose.
+    """
+    used = next((row["scored_weight"] for row in history if row.get("scored_weight") is not None), None)
+    if used is not None:
+        return used
+    return next((row["planned_weight"] for row in history if row.get("planned_weight")), None)
 
 
 def _check_acceptable_effort(scored_rir: Optional[int], scored_rpe: Optional[float]) -> bool:
@@ -318,7 +335,7 @@ def decide_assistance_target(
     newest = performed[0]
     weight = newest["scored_weight"]
     if weight is None:
-        weight = next(log["scored_weight"] for log in performed if log["scored_weight"] is not None)
+        weight = next(log["scored_weight"] for log in logs if log["scored_weight"] is not None)
         newest = {**newest, "scored_max_reps": None}
     decision = decide_progression_target(
         exercise=exercise,
@@ -574,7 +591,7 @@ def generate_plan_based_progression_suggestions(
 def generate_progression_suggestions(
     history: List[Dict[str, Any]], 
     is_novice: bool = True,
-    *, measurement_system: str = "metric",
+    *, measurement_system: str = "metric", plan_assistance: Optional[float] = None,
 ) -> List[Dict[str, Any]]:
     """
     Generate progression suggestions using double progression methodology.
@@ -588,6 +605,8 @@ def generate_progression_suggestions(
     Args:
         history: List of workout_log records, most recent first
         is_novice: If True, use more conservative increments
+        plan_assistance: Help in the current plan. Used when the logs of an
+            assisted machine hold none
         
     Returns:
         List of suggestion dictionaries with type, title, description, action, priority
@@ -610,6 +629,8 @@ def generate_progression_suggestions(
     
     if is_assisted_bodyweight_exercise(exercise):
         current_weight = current_assistance(history)
+        if current_weight is None:
+            current_weight = plan_assistance or None
     else:
         current_weight = scored_weight if scored_weight is not None else planned_weight
     current_reps = scored_max_reps if scored_max_reps is not None else planned_max_reps

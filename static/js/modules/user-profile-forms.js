@@ -529,7 +529,16 @@ function initializeCollapseToggles() {
 }
 
 export function initializeProfileForms() {
-    bindAutosaveForm(document.getElementById('profile-demographics-form'), profilePayload, '/api/user_profile');
+    const demographics = document.getElementById('profile-demographics-form');
+    let savedExperience = nullableValue(demographics?.elements.experience_years?.defaultValue);
+    bindAutosaveForm(demographics, profilePayload, '/api/user_profile', {
+        savePayload: async payload => {
+            await postAutosave(demographics, '/api/user_profile', payload);
+            if (payload.experience_years === savedExperience) return;
+            savedExperience = payload.experience_years;
+            document.dispatchEvent(new Event('profile:experience-saved'));
+        },
+    });
     const referenceLifts = bindReferenceLiftAutosave();
     bindAutosaveForm(
         document.getElementById('profile-preferences-form'),

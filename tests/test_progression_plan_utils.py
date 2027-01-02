@@ -686,9 +686,35 @@ def test_planned_zero_assistance_uses_the_newest_logged_help():
     older = {"exercise": ASSISTED, "planned_weight": 40, "scored_weight": 30, "scored_max_reps": 7}
     (card,) = [card for card in generate_progression_suggestions([unscored, older]) if card["type"] == "weight"]
     assert (card["current_value"], card["suggested_value"]) == (30, 27.5)
-    (card,) = [card for card in generate_progression_suggestions([unscored | {"planned_weight": 20}, older])
-               if card["type"] == "weight"]
+    planned = unscored | {"planned_weight": 20}
+    (card,) = [card for card in generate_progression_suggestions([planned, older]) if card["type"] == "weight"]
+    assert (card["current_value"], card["suggested_value"]) == (30, 27.5)
+    (card,) = [card for card in generate_progression_suggestions([unscored, planned]) if card["type"] == "weight"]
     assert (card["current_value"], card["suggested_value"]) == (20, 17.5)
+
+
+@pytest.mark.parametrize("weights, logged, changed, expected", [
+    ((0,), True, 30, 30),       # Chosen on Workout Plan after the export.
+    ((30, 0), False, None, 30),  # Chosen in another routine.
+    ((30, 0), True, None, 30),
+    ((0, 0), True, None, None),
+    ((0,), False, "", None),     # Text in an old number column.
+])
+def test_assistance_chosen_in_the_plan_is_used(
+    client, clean_db, exercise_factory, workout_plan_factory, workout_log_factory, weights, logged, changed, expected,
+):
+    exercise_factory(ASSISTED)
+    for index, weight in enumerate(weights):
+        plan_id = workout_plan_factory(ASSISTED, routine=f"GYM - Full Body - Workout {'AB'[index]}", weight=weight)
+        if logged and weight == 0:
+            workout_log_factory(plan_id, exercise=ASSISTED, planned_weight=0, scored_weight=None, scored_max_reps=None)
+    if changed is not None:
+        clean_db.execute_query("UPDATE user_selection SET weight = ?", (changed,))
+        workout_plan_factory(ASSISTED, routine="GYM - Full Body - Workout C", weight=0)
+    (card,) = [card for card in client.post("/get_exercise_suggestions", json={"exercise": ASSISTED}).get_json()["data"]
+               if card["type"] == "weight"]
+    assert (card["current_value"], card["suggested_value"]) == (expected, expected and expected - 2.5)
+    assert ("Choose the assistance" in card["description"]) is (expected is None)
 
 
 @pytest.mark.parametrize("system", ["metric", "imperial"])

@@ -35,11 +35,14 @@ MACHINES = {
     PULL_UP: "bodyweight_pullups",
     "Smith Machine Assisted Pullup": "bodyweight_pullups",
 }
-NEWEST_ZERO = {
-    "top of the range": [(30.0, 8), (0.0, 8)],
-    "one miss": [(30.0, 8), (0.0, 4)],
-}
 LB = 0.45359237
+STEP = {"metric": 2.5, "imperial": 5 * LB}
+# Logs oldest first, and the suggested help in steps.
+NEWEST_ZERO = {
+    "top of the range": ([(30.0, 8), (0.0, 8)], 0),
+    "one miss": ([(30.0, 8), (0.0, 4)], 0),
+    "two misses": ([(30.0, 8), (0.0, 4), (0.0, 4)], 1),
+}
 # Logs as (help, reps), oldest first, the target of the first Progression card, and the learned suggestion.
 DECISIONS = {
     "progress": ("metric", [(30.0, 8)], 27.5, 27.5),
@@ -56,6 +59,7 @@ DECISIONS = {
     "no help entered in the newest log": ("metric", [(30.0, 8), (None, 4)], None, 30),
     "no help entered at the top": ("metric", [(30.0, 4), (30.0, 4), (None, 8)], None, 30),
     "no help entered after two misses": ("metric", [(30.0, 4), (30.0, 4), (None, 4)], None, 30),
+    "newest help without reps": ("metric", [(30.0, 8), (20.0, None), (None, 4)], None, 20),
     "no reps done": ("metric", [(30.0, 4), (25.0, 0)], 27.5, 27.5),
     "newest log not scored": ("metric", [(30.0, 8), (None, None)], None, 27.5),
     "imperial progress": ("imperial", [(30.0, 8)], 30 - 5 * LB, 30 - 5 * LB),
@@ -186,13 +190,13 @@ def test_new_record_has_a_suggestion_but_no_maximum(clean_db, name):
 
 
 @pytest.mark.parametrize("system", ["metric", "imperial"])
-@pytest.mark.parametrize("sets", NEWEST_ZERO.values(), ids=NEWEST_ZERO)
-def test_newest_logged_zero_is_the_suggestion(clean_db, sets, system):
+@pytest.mark.parametrize("sets, steps", NEWEST_ZERO.values(), ids=NEWEST_ZERO)
+def test_newest_logged_zero_decides_the_suggestion(clean_db, sets, steps, system):
     use_system(clean_db, system)
     seed_exercise(clean_db, PULL_UP)
     ids = log_sets(clean_db, PULL_UP, sets)
     calibration = learn(clean_db, PULL_UP)
-    assert calibration["suggested_weight"] == 0
+    assert calibration["suggested_weight"] == near(steps * STEP[system])
     assert (calibration["last_log_id"], calibration["sample_count"]) == (ids[-1], len(sets))
 
 
@@ -359,8 +363,8 @@ def test_old_empty_text_in_a_number_column_does_not_break_the_read(client, clean
 
 
 @pytest.mark.parametrize("system", ["metric", "imperial"])
-@pytest.mark.parametrize("sets", NEWEST_ZERO.values(), ids=NEWEST_ZERO)
-def test_old_record_follows_a_later_logged_zero(client, clean_db, sets, system):
+@pytest.mark.parametrize("sets, steps", NEWEST_ZERO.values(), ids=NEWEST_ZERO)
+def test_old_record_follows_a_later_logged_zero(client, clean_db, sets, steps, system):
     use_system(clean_db, system)
     seed_exercise(clean_db, PULL_UP)
     set_calibration_mode("suggest", db=clean_db)
@@ -371,8 +375,9 @@ def test_old_record_follows_a_later_logged_zero(client, clean_db, sets, system):
     (row,) = client.get("/api/user_profile/calibration/dashboard").get_json()["data"]["learned"]
     estimate = client.get("/api/user_profile/estimate", query_string={"exercise": PULL_UP}).get_json()["data"]
     newest = clean_db.fetch_one("SELECT created_at FROM workout_log WHERE id = ?", (ids[-1],))["created_at"]
-    assert (row["suggested_weight"], row["sample_count"], row["last_observed_at"]) == (0, len(sets), str(newest))
-    assert (estimate["source"], estimate["weight"]) == ("learned", 0)
+    assert (row["suggested_weight"], row["sample_count"], row["last_observed_at"]) == (
+        near(steps * STEP[system]), len(sets), str(newest))
+    assert (estimate["source"], estimate["weight"]) == ("learned", near(steps * STEP[system]))
     assert "Estimated strength" not in step_labels(estimate)
     assert stored(clean_db) == before
 

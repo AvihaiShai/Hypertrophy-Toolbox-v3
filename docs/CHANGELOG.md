@@ -12,14 +12,14 @@ All notable changes to Hypertrophy Toolbox v3.
 ### Progression on assisted machines
 
 - [#1120](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/1120) corrects the direction in metric. Reaching the top of the rep range on an assisted machine now suggests less help, and two misses in a row suggest more, as imperial already did. The increase also appears at 5 kg of help and below.
-- When no assistance was chosen or logged yet, Progression asks for it and calculates no target. At a logged 0 it says that no assistance is left to remove.
+- When no assistance was chosen in the plan or logged yet, Progression asks for it and calculates no target. Otherwise it starts from the help you logged last, not from the plan. At a logged 0 it says that no assistance is left to remove.
 - Learned suggestions on Workout Plan and Profile now follow Progression on these machines, also after repeated misses. Wrong suggestions learned earlier are corrected the next time they are shown.
 - Saved goals do not change. A goal saved in the old direction reads "Increase Assistance", and you can delete it on Progression.
 
 ### Learned suggestions on assisted machines
 
 - [#1121](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/1121) stops treating the help logged on an assisted pull-up, chin-up or dip machine as strength. Profile no longer shows an estimated maximum for it or offers to promote it, and it no longer affects suggestions for other exercises.
-- A logged 0 now counts as the newest help, so the next suggestion is 0. Both changes also apply to suggestions learned earlier, and no saved value is rewritten.
+- A logged 0 now counts as the newest help, so the next suggestion is 0, or one step of help after two misses. Both changes also apply to suggestions learned earlier, and no saved value is rewritten.
 - Help promoted before this version stays in Profile, because the app cannot tell it from a value you typed. Check Bodyweight Pull-ups and Bodyweight Chin-ups under your reference lifts.
 
 ## Unreleased - 2026-12-30

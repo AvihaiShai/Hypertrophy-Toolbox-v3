@@ -196,7 +196,13 @@ def get_suggestions():
                 measurement_system=system,
             )
         else:
-            suggestions = generate_progression_suggestions(history, is_novice=is_novice, measurement_system=system)
+            plan_assistance = None
+            if is_assisted_bodyweight_exercise(exercise):
+                # The user can choose the help on Workout Plan after the export.
+                plan_assistance = (get_exercise_plan_defaults(exercise) or {}).get("planned_weight")
+            suggestions = generate_progression_suggestions(
+                history, is_novice=is_novice, measurement_system=system, plan_assistance=plan_assistance,
+            )
 
         payload = success_response(data=suggestions)
         # Phase 2D-B: additive advisory fatigue context. Attached as a sibling

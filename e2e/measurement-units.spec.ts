@@ -3,7 +3,7 @@ import { test as base, expect } from './console-guard';
 import { API_ENDPOINTS, ROUTES, SELECTORS, waitForBodyCompositionReady, waitForWorkoutPlanReady } from './fixtures';
 import { SNAPSHOT, bodyRows, deleteBodySnapshots, requireIsolatedFixtureServer, saveProfile } from './body-composition-fixture';
 import {
-  BENCH_KEY, LIFTS, PROMOTE, clearScoredFixture, confirmFrom, expectedHttpError, expectedNetworkFailure, liftField, observeWrites,
+  BENCH_KEY, DASHBOARD, LIFTS, PROMOTE, clearScoredFixture, confirmFrom, expectedHttpError, expectedNetworkFailure, liftField, observeWrites,
   openProfile, post, promote, readSuccess, reply, savedLift, seedLearnedBench, signal,
 } from './profile-state-fixture';
 import { BENCH, SQUAT, ROUTINE_A, addPlanRow, loadPlan, planData, planRow } from './workout-plan-fixture';
@@ -721,8 +721,8 @@ test.describe('Imperial training workflows', () => {
   });
 
   for (const [system, fallback, years, load, target] of [
-    ['imperial', true, 1, 103, '98'], ['imperial', true, 5, 103, '93'], ['imperial', false, 1, 3, '0'],
-    ['metric', true, 1, 103, '100.5'], ['metric', true, 5, 103, '100.5'], ['metric', false, 1, 2, '0'],
+    ['imperial', true, 1, 103, '98'], ['imperial', true, 5, 103, '93'], ['imperial', false, 1, 103, '0'],
+    ['metric', true, 1, 103, '100.5'], ['metric', true, 5, 103, '100.5'], ['metric', false, 1, 103, '0'],
   ] as const) {
     test(`assisted goal honors ${fallback ? 'the missing-target fallback' : 'an explicit zero'} in ${system} with ${years} years of experience`,
       async ({ page, request }) => {
@@ -730,15 +730,13 @@ test.describe('Imperial training workflows', () => {
         await post(request, PROFILE, { experience_years: years });
         const exercise = 'Machine Assisted Pull Up';
         await addPlanRow(request, ROUTINE_A, exercise, { weight: system === 'imperial' ? load * KG : load });
-        if (fallback) {
-          await page.route('**' + SUGGESTIONS, async route => {
-            const response = await route.fetch();
-            const json = await response.json();
-            const item = json.data.find((s: { type: string }) => s.type === 'weight');
-            item.suggested_value = item.suggested_weight = null;
-            await route.fulfill({ response, json });
-          });
-        }
+        await page.route('**' + SUGGESTIONS, async route => {
+          const response = await route.fetch();
+          const json = await response.json();
+          const item = json.data.find((s: { type: string }) => s.type === 'weight');
+          item.suggested_value = item.suggested_weight = fallback ? null : 0;
+          await route.fulfill({ response, json });
+        });
         const reads = observeWrites(page, ['/get_current_value']);
         await page.goto(ROUTES.PROGRESSION);
         await selectExercise(page, exercise);
@@ -767,21 +765,36 @@ test.describe('Imperial training workflows', () => {
       });
   }
 
-  test('an open Profile recalculates learned assistance after a unit switch', async ({ page, request }) => {
-    const settings = await configurationTab(page);
-    await choose(settings, 'metric');
-    await post(request, '/api/user_profile/calibration_settings', { mode: 'suggest' });
-    await addPlanRow(request, ROUTINE_A, 'Machine Assisted Pull Up', { weight: 30, max_rep_range: 8 });
-    await post(request, '/export_to_workout_log');
-    const [log] = await logs(request);
-    await post(request, '/update_workout_log', {
-      id: log.id, updates: { scored_weight: 30, scored_min_reps: 8, scored_max_reps: 8, scored_rir: 2 },
+  test.describe('Learned assistance on an open Profile', () => {
+    test.use({ consoleAllowlist: { expected: expectedNetworkFailure('GET', DASHBOARD) } });
+
+    test('an open Profile recalculates learned assistance after a unit switch and an experience change', async ({ page, request }) => {
+      const settings = await configurationTab(page);
+      await choose(settings, 'metric');
+      await post(request, '/api/user_profile/calibration_settings', { mode: 'suggest' });
+      await addPlanRow(request, ROUTINE_A, 'Machine Assisted Pull Up', { weight: 30, max_rep_range: 8 });
+      await post(request, '/export_to_workout_log');
+      const [log] = await logs(request);
+      await post(request, '/update_workout_log', {
+        id: log.id, updates: { scored_weight: 30, scored_min_reps: 8, scored_max_reps: 8, scored_rir: 2 },
+      });
+      await openProfile(page);
+      const learned = page.locator('[data-calibration-review] [data-learned-content]');
+      await expect(learned).toContainText('27.5 kg');
+
+      // Without the new number, the converted old one (60.63 lb) must not stay.
+      await page.route('**' + DASHBOARD, route => route.abort());
+      await switchFromOtherTab(page, settings, 'imperial');
+      await expect(page.locator('[data-calibration-review]')).toContainText('Unable to refresh the calibration dashboard');
+      await expect(learned).toContainText('Machine Assisted Pull Up');
+      await expect(learned).not.toContainText(/lb|kg/);
+      await page.unroute('**' + DASHBOARD);
+      await page.locator('[data-calibration-review]').getByRole('button', { name: 'Retry' }).click();
+      await expect(learned).toContainText('61.14 lb');
+
+      await page.locator('#profile-experience').fill('5');
+      await expect(learned).toContainText('56.14 lb');
     });
-    await openProfile(page);
-    const learned = page.locator('[data-calibration-review] [data-learned-content]');
-    await expect(learned).toContainText('27.5 kg');
-    await switchFromOtherTab(page, settings, 'imperial');
-    await expect(learned).toContainText('61.14 lb');
   });
 
   for (const system of ['metric', 'imperial'] as const) {
