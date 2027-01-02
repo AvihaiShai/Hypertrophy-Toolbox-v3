@@ -707,7 +707,7 @@ test.describe('Learned Calibration — assisted machine (real data)', () => {
       await openProfile(page);
       const row = review(page).locator('[data-learned-content]').getByRole('row').filter({ hasText: ASSISTED });
       await expect(row.getByRole('cell').nth(3)).toHaveText('—');
-      await expect(row.getByRole('cell').nth(4)).toContainText(`${help} kg`);
+      await expect(row.getByRole('cell').nth(4)).toHaveText(new RegExp(`^${help} kg`));
       await expect(row.getByRole('button')).toBeDisabled();
       await expect(row).toContainText('Promotion unavailable for this entry.');
 
